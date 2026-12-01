@@ -1,0 +1,108 @@
+﻿<maui:MauiWinUIApplication
+    x:Class="TaskGraber.WinUI.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:maui="using:Microsoft.Maui"
+    xmlns:local="using:TaskGraber.WinUI">
+
+    <maui:MauiWinUIApplication.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <Thickness x:Key="ComboBoxBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="Transparent" />
+
+                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="Transparent" />
+
+                    <Thickness x:Key="CalendarDatePickerBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="CalendarDatePickerBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushFocused" Color="Transparent" />
+
+                    <Thickness x:Key="TimePickerBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="TimePickerButtonBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrushPressed" Color="Transparent" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <Thickness x:Key="ComboBoxBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="Transparent" />
+
+                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="Transparent" />
+
+                    <Thickness x:Key="CalendarDatePickerBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="CalendarDatePickerBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushFocused" Color="Transparent" />
+
+                    <Thickness x:Key="TimePickerBorderThemeThickness">0</Thickness>
+                    <SolidColorBrush x:Key="TimePickerButtonBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TimePickerButtonBorderBrushPressed" Color="Transparent" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </maui:MauiWinUIApplication.Resources>
+
+</maui:MauiWinUIApplication>

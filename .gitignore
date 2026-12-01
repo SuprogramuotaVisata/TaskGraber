@@ -1,0 +1,91 @@
+# =====================================================================
+#  TaskGraber — .NET 10 MAUI (Windows) sprendimas
+# =====================================================================
+
+# --- Kompiliavimo rezultatai ---
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+
+# --- Publikavimas / platinimas (publish-single-exe.ps1 rezultatas) ---
+dist/
+publish/
+[Aa]pp[Pp]ackages/
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.appinstaller
+BundleArtifacts/
+
+# Pasirašymo sertifikatai ir raktai (niekada į repozitoriją)
+*.pfx
+*.p12
+*.snk
+*.cer
+
+# --- Visual Studio / Rider / VS Code ---
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+.idea/
+*.DotSettings.user
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# --- NuGet ---
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# --- Testai ir kodo padengimas ---
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+*.runsettings.user
+
+# --- Vietinės duomenų bazės, žurnalai, laikini failai ---
+# (LiteDB „objectbox-db“ saugoma %LOCALAPPDATA%, bet atsitiktinės kopijos nekeliamos)
+*.mdb
+*.db
+*.db-journal
+*.log
+*.tmp
+*.bak
+*~
+
+# --- Paslaptys / aplinkos kintamieji ---
+.env
+.env.*
+secrets.json
+appsettings.*.local.json
+
+# --- Claude Code vietiniai nustatymai ---
+.claude/settings.local.json
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

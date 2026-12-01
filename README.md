@@ -1,0 +1,37 @@
+# TaskGraber — Suprogramuota Visata (Coded Universe)
+
+**TaskGraber** yra C# **.NET 10 MAUI** Windows darbalaukio aplikacija, skirta užduočių registravimui, vykdymo bei sprendimų kontroliavimui, Git/TFS `+++`/`---` Diff pokyčių analizei, testinių T-SQL užklausų vykdymui, DI agentų konsultacijoms ir greitai istorijos paieškai.
+
+---
+
+## Architektūra (DDD ir SOLID)
+
+Sprendimas (`D:\Net\TaskGraber\TaskGraber.sln`) suprojektuotas pagal **Domain-Driven Design (DDD)** ir **SOLID** principus:
+
+1. **`src/TaskGraber.Domain`** — grynas domeno sluoksnis:
+   - Agregato šaknis `TaskRecord`, modifikuotų failų įrašai `TaskModifiedFileEntry`, dvejetainių priedų modelis `BinaryAttachmentBlob`, DI pokalbių žinutės `AiChatMessageRecord`, SQL testų įrašai `SqlTestExecutionRecord`, istorijos žurnalas `TaskHistoryEventRecord` ir `AppSettingsRecord`.
+   - Atsskirtos SOLID sąsajos (`ITaskRepository`, `IBinaryAttachmentRepository`, `IAiChatRepository`, `ISqlExecutionRepository`, `ITaskHistoryRepository`, `ISettingsRepository`, `IObjectBoxDatabaseInspector`, `IDiffService`, `ISqlTestRunnerService`, `IAiAgentClientService`, `IMarkdownTaskExporter`).
+   - Reaktyvus dvikalbis **LT / EN** vertimų modulis (`LocalizationManager`).
+2. **`src/TaskGraber.Application`** — aplikacijos ir verslo scenarijų sluoksnis:
+   - `TaskWorkspaceService` — failų bazinių versijų fiksavimas, buferio (Clipboard) vaizdų apdorojimas ir daugiakriterinė istorijos paieška su analitikos rodikliais.
+   - `MarkdownTaskExporterService` — struktūrizuoto `Task_Nr<Tasko numeris>.md` generavimas (YAML frontmatter DI agentams + lentelės, T-SQL skriptai, CSV rezultatai, eksportuotų ekranvaizdžių keliai ir `- [x]` / `- [ ]` darbų sąrašai).
+3. **`src/TaskGraber.Infrastructure`** — duomenų saugyklos ir išorinės integracijos:
+   - `ObjectBoxNoSqlStore` — `objectbox-db` NoSQL dokumentų ir dvejetainių (`byte[]`) paveiksliukų / failų saugykla su SHA-256 vientisumo kontrole.
+   - `GitTfsDiffService` — automatinis projekto atpažinimas ir spalvotų `+++` / `---` pokyčių skaičiavimas lyginant su `Git HEAD` arba išsaugotu baziniu snapshot'u.
+   - `MultiProviderSqlRunnerService` — **Sybase SQL Anywhere 12** (Default), **Sybase SQL Anywhere 17**, **Microsoft SQL Server**, **PostgreSQL** ir **SQLite** T-SQL vykdymas bei CSV eksportas.
+   - `AiAgentClientService` — **Claude (Default)** su Microsoft el. pašto SSO / instaliuotu `claude` CLI agentu arba API raktu, taip pat **Google Gemini**, **OpenAI**, **Azure Microsoft AI**, **xAI Grok**, **DeepSeek** ir **Ollama**.
+4. **`src/TaskGraber.Maui`** — „Suprogramuota Visata“ dizaino sistemos UI sluoksnis:
+   - Dark / Light temos pagal **WCAG 2.1 AAA** kontrasto reikalavimus ir `.keep-dark` inžineriniai kodo blokai.
+   - Visose formose UI elementai sugrupuoti į suskleidžiamus blokus (`CollapsibleSectionCard`) su perjungimu tarp **Kortelių (`Cards`)** ir **Lentelės (`Table`)** vaizdo.
+5. **`tests/TaskGraber.Tests`** — automatiniai xUnit testai.
+
+---
+
+## Vieno failo (`Self-Contained Single-File EXE`) surinkimas
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\publish-single-exe.ps1
+```
+
+Galutinis savarankiškas vykdomasis failas sugeneruojamas adresu:
+`D:\Net\TaskGraber\dist\SingleFile\TaskGraber.exe`
