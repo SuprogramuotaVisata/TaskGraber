@@ -1,0 +1,95 @@
+# TaskGraber — savarankiško exe surinkimas ir GitHub Release
+#
+# Išleidimas:  pakelkite ApplicationDisplayVersion src/TaskGraber.Maui/TaskGraber.csproj,
+#              commit, tada:  git tag v1.1.0 && git push origin v1.1.0
+# Rankinis surinkimas be Release:  Actions → "Release" → Run workflow (artefaktas lieka prie paleidimo).
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PROJECT: src/TaskGraber.Maui/TaskGraber.csproj
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Read version from csproj (single source of truth)
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content $env:PROJECT
+          $version = ($csproj.Project.PropertyGroup | Where-Object { $_.ApplicationDisplayVersion } | Select-Object -First 1).ApplicationDisplayVersion
+          if (-not $version) { throw "ApplicationDisplayVersion nerasta $env:PROJECT" }
+          "value=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $version"
+
+      - name: Verify tag matches csproj version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tagVersion = "${{ github.ref_name }}".TrimStart('v')
+          if ($tagVersion -ne "${{ steps.version.outputs.value }}") {
+            throw "Žyma v$tagVersion nesutampa su csproj ApplicationDisplayVersion ${{ steps.version.outputs.value }}"
+          }
+
+      - name: Test and publish single-file exe
+        shell: pwsh
+        run: ./publish-single-exe.ps1
+
+      - name: Package ZIP and checksum
+        id: package
+        shell: pwsh
+        run: |
+          $name = "TaskGraber-${{ steps.version.outputs.value }}-win-x64"
+          $stage = Join-Path $env:RUNNER_TEMP $name
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item dist/SingleFile/TaskGraber.exe $stage
+          Copy-Item packaging/README.txt $stage
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name.zip" | Set-Content -Encoding ascii "$zip.sha256"
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "sha=$zip.sha256" >> $env:GITHUB_OUTPUT
+          Write-Host "SHA-256: $hash"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TaskGraber-${{ steps.version.outputs.value }}-win-x64
+          path: |
+            ${{ steps.package.outputs.zip }}
+            ${{ steps.package.outputs.sha }}
+          retention-days: 14
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TaskGraber ${{ steps.version.outputs.value }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.zip }}
+            ${{ steps.package.outputs.sha }}

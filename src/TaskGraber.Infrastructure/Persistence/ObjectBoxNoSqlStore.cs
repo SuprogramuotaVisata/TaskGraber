@@ -29,6 +29,7 @@ public sealed class ObjectBoxNoSqlStore :
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _bootstrapSettingsPath;
+    private readonly string? _portableDataRoot;
     private string _activeDbDirectory;
     private LiteDatabase? _db;
 
@@ -37,9 +38,16 @@ public sealed class ObjectBoxNoSqlStore :
         WriteIndented = true
     };
 
-    public ObjectBoxNoSqlStore(string? customDbDirectory = null)
+    /// <param name="customDbDirectory">Aiškiai nurodytas DB katalogas (testams).</param>
+    /// <param name="portableDataRoot">
+    /// Portatyvaus režimo <c>data</c> aplankas šalia exe (<see cref="PortableDataLocator.Detect"/>). Jį nurodžius DB visada
+    /// saugoma <c>data\objectbox-db</c>, nustatymuose išsaugotas absoliutus kelias ignoruojamas (keičiasi disko raidė).
+    /// </param>
+    public ObjectBoxNoSqlStore(string? customDbDirectory = null, string? portableDataRoot = null)
     {
-        var baseLocalDir = Path.Combine(
+        _portableDataRoot = string.IsNullOrWhiteSpace(portableDataRoot) ? null : Path.GetFullPath(portableDataRoot);
+
+        var baseLocalDir = _portableDataRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SuprogramuotaVisata",
             "TaskGraber");
@@ -47,7 +55,11 @@ public sealed class ObjectBoxNoSqlStore :
 
         _bootstrapSettingsPath = Path.Combine(baseLocalDir, "bootstrap_path.txt");
 
-        if (!string.IsNullOrWhiteSpace(customDbDirectory))
+        if (_portableDataRoot is not null)
+        {
+            _activeDbDirectory = Path.Combine(_portableDataRoot, "objectbox-db");
+        }
+        else if (!string.IsNullOrWhiteSpace(customDbDirectory))
         {
             _activeDbDirectory = customDbDirectory;
         }
@@ -67,6 +79,7 @@ public sealed class ObjectBoxNoSqlStore :
     }
 
     public string DatabaseDirectory => _activeDbDirectory;
+    public bool IsPortable => _portableDataRoot is not null;
     public string DatabaseFilePath => Path.Combine(_activeDbDirectory, "data.mdb");
 
     private void EnsureDatabaseInitialized(string targetDir)
@@ -584,6 +597,11 @@ public sealed class ObjectBoxNoSqlStore :
                 settings.SqlProfiles = AppSettingsRecord.CreateDefaultSqlProfiles();
             }
 
+            if (_portableDataRoot is not null)
+            {
+                ApplyPortablePaths(settings);
+            }
+
             return settings;
         }
         finally
@@ -598,7 +616,12 @@ public sealed class ObjectBoxNoSqlStore :
         await _gate.WaitAsync(ct);
         try
         {
-            if (!string.IsNullOrWhiteSpace(settings.ObjectBoxDbDirectory) &&
+            // Portatyviame režime DB vieta fiksuota šalia exe — perkėlimas į kitą katalogą neleidžiamas
+            if (_portableDataRoot is not null)
+            {
+                ApplyPortablePaths(settings);
+            }
+            else if (!string.IsNullOrWhiteSpace(settings.ObjectBoxDbDirectory) &&
                 !string.Equals(
                     Path.GetFullPath(settings.ObjectBoxDbDirectory),
                     Path.GetFullPath(_activeDbDirectory),
@@ -866,6 +889,26 @@ public sealed class ObjectBoxNoSqlStore :
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Portatyviame režime DB kelias visada lygus faktiniam (šalia exe), o Markdown eksporto katalogas perkeliamas
+    /// į <c>data\MarkdownExports</c>, jei išsaugotas kelias nepasiekiamas (pvz. pasikeitė USB disko raidė ar kitas kompiuteris).
+    /// </summary>
+    private void ApplyPortablePaths(AppSettingsRecord settings)
+    {
+        settings.ObjectBoxDbDirectory = _activeDbDirectory;
+
+        var exportDir = settings.MarkdownExportDirectory;
+        var root = string.IsNullOrWhiteSpace(exportDir) ? null : Path.GetPathRoot(exportDir);
+        bool reachable = !string.IsNullOrWhiteSpace(root) && Directory.Exists(root);
+        bool isNonPortableDefault = string.Equals(
+            exportDir, new AppSettingsRecord().MarkdownExportDirectory, StringComparison.OrdinalIgnoreCase);
+
+        if (!reachable || isNonPortableDefault)
+        {
+            settings.MarkdownExportDirectory = Path.Combine(_portableDataRoot!, "MarkdownExports");
         }
     }
 

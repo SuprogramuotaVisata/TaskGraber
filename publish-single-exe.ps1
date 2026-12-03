@@ -8,6 +8,7 @@ if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 
 Write-Host "=== 1/2: Vykdomi xUnit DDD testai ===" -ForegroundColor Cyan
 dotnet test "$ProjectRoot\tests\TaskGraber.Tests\TaskGraber.Tests.csproj" -c Release
+if ($LASTEXITCODE -ne 0) { throw "Testai nepraėjo (exit $LASTEXITCODE) — exe nesurenkamas." }
 
 Write-Host "=== 2/2: Generuojamas vienas savarankiškas TaskGraber.exe failas (Self-Contained Single-File) ===" -ForegroundColor Cyan
 dotnet publish "$ProjectRoot\src\TaskGraber.Maui\TaskGraber.csproj" `
@@ -24,6 +25,7 @@ dotnet publish "$ProjectRoot\src\TaskGraber.Maui\TaskGraber.csproj" `
     -p:DebugType=none `
     -p:DebugSymbols=false `
     -o $OutDir
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish nepavyko (exit $LASTEXITCODE)." }
 
 $exeFile = Get-Item (Join-Path $OutDir "TaskGraber.exe")
 Write-Host "`nPARUOŠTA! Vienas savarankiškas vykdomasis failas:" -ForegroundColor Green

@@ -382,6 +382,13 @@ public sealed class SettingsView : ContentView
             if (!string.IsNullOrWhiteSpace(f)) _mdExportDirEntry.Text = f;
         };
 
+        // Portatyviame režime DB vieta fiksuota šalia exe — keisti negalima
+        if (TaskGraber.Infrastructure.Persistence.PortableDataLocator.IsPortable)
+        {
+            _objectBoxDirEntry.IsEnabled = false;
+            browseObjBtn.IsEnabled = false;
+        }
+
         var dbDirGrid = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star }, new ColumnDefinition { Width = GridLength.Auto } } };
         dbDirGrid.Add(SvUiFactory.WrapFieldBorder(_objectBoxDirEntry), 0, 0);
         dbDirGrid.Add(browseObjBtn, 1, 0);
@@ -494,6 +501,10 @@ public sealed class SettingsView : ContentView
         bool en = loc.IsEn;
 
         var version = $"{AppInfo.Current.VersionString} (build {AppInfo.Current.BuildString}) • Windows • .NET {Environment.Version.Major}";
+        var portableRoot = TaskGraber.Infrastructure.Persistence.PortableDataLocator.Detect();
+        var dataMode = portableRoot is not null
+            ? string.Format(loc["MsgDataModePortable"], portableRoot)
+            : string.Format(loc["MsgDataModeInstalled"], _settings.ObjectBoxDbDirectory);
 
         var emailBtn = SvUiFactory.CreateActionButton($"✉ {LegalTerms.ContactEmail}");
         emailBtn.Clicked += (_, _) => WindowsPlatformService.OpenFileOrUrlWithDefaultApp($"mailto:{LegalTerms.ContactEmail}");
@@ -528,6 +539,7 @@ public sealed class SettingsView : ContentView
                     TextColor = t.TextPrimary
                 },
                 new Label { Text = $"{loc["LblVersion"]}: {version}", FontSize = 12.5, TextColor = t.TextSecondary },
+                new Label { Text = $"{loc["LblDataMode"]}: {dataMode}", FontSize = 12.5, TextColor = t.TextSecondary },
                 new Label { Text = $"{loc["LblAuthor"]}: {ProductInfo.Author}", FontSize = 12.5, TextColor = t.TextSecondary },
                 new Label { Text = ProductInfo.GetAiNote(en), FontSize = 12, TextColor = t.AccentViolet },
                 new FlexLayout

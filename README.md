@@ -35,3 +35,25 @@ pwsh -ExecutionPolicy Bypass -File .\publish-single-exe.ps1
 
 Galutinis savarankiškas vykdomasis failas sugeneruojamas adresu:
 `D:\Net\TaskGraber\dist\SingleFile\TaskGraber.exe`
+
+---
+
+## Versijos išleidimas (GitHub Releases)
+
+Vienintelis versijos šaltinis — `src/TaskGraber.Maui/TaskGraber.csproj` (`ApplicationDisplayVersion`, `ApplicationVersion`).
+
+1. Pakelkite `ApplicationDisplayVersion` (pvz. `1.1.0`) ir `ApplicationVersion` (build numeris +1), padarykite commit.
+2. Sukurkite ir išsiųskite žymą:
+   ```powershell
+   git tag v1.1.0
+   git push origin main v1.1.0
+   ```
+3. GitHub Actions (`.github/workflows/release.yml`) patikrina, ar žyma sutampa su csproj versija, paleidžia testus, surenka vieną savarankišką `TaskGraber.exe` ir sukuria Release su `TaskGraber-1.1.0-win-x64.zip` bei `.sha256`.
+
+Rankinis surinkimas be Release: **Actions → Release → Run workflow** (ZIP lieka kaip artefaktas 14 dienų).
+
+## Naudojimas be diegimo (pvz. darbo kompiuteryje)
+
+1. Atsisiųskite ZIP iš Releases ir išarchyvuokite, pvz. į `%LOCALAPPDATA%\Programs\TaskGraber\` (administratoriaus teisių nereikia).
+2. Jei SmartScreen rodo „Nežinomas leidėjas“ — „Daugiau informacijos → Vis tiek paleisti“, arba `Unblock-File .\TaskGraber.exe`.
+3. **Portatyvus režimas:** sukūrus aplanką `data` šalia `TaskGraber.exe`, duomenų bazė ir Markdown eksportai saugomi jame (tinka USB atmintukui, disko raidės pasikeitimas netrukdo). Be `data` aplanko duomenys saugomi `%LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber`. Aktyvus režimas matomas **Nustatymai → Apie programą**.

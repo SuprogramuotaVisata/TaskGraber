@@ -21,7 +21,8 @@ public static class MauiProgram
             });
 
         // SOLID & DDD Dependency Injection registracija
-        builder.Services.AddSingleton<ObjectBoxNoSqlStore>(_ => new ObjectBoxNoSqlStore());
+        // Portatyvus režimas: aplankas „data“ šalia TaskGraber.exe → duomenys saugomi jame (be %LOCALAPPDATA%)
+        builder.Services.AddSingleton<ObjectBoxNoSqlStore>(_ => new ObjectBoxNoSqlStore(portableDataRoot: PortableDataLocator.Detect()));
         builder.Services.AddSingleton<ITaskRepository>(sp => sp.GetRequiredService<ObjectBoxNoSqlStore>());
         builder.Services.AddSingleton<IBinaryAttachmentRepository>(sp => sp.GetRequiredService<ObjectBoxNoSqlStore>());
         builder.Services.AddSingleton<IAiChatRepository>(sp => sp.GetRequiredService<ObjectBoxNoSqlStore>());
