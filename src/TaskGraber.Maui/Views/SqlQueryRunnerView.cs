@@ -247,9 +247,34 @@ public sealed class SqlQueryRunnerView : ContentView
         _executionStatusLabel.Text = msg;
     }
 
+    /// <summary>
+    /// SQL skriptai vykdomi tiesiogiai prijungtoje DB — prieš pirmą vykdymą reikalingas rizikos patvirtinimas
+    /// (išsaugomas su data, keičiamas Nustatymuose → Licencija ir sutikimai).
+    /// </summary>
+    private async Task<bool> EnsureSqlRiskAcknowledgedAsync()
+    {
+        if (_settings.SqlRiskAcknowledged) return true;
+
+        var page = Window?.Page;
+        if (page is null) return false;
+
+        var loc = LocalizationManager.Instance;
+        bool agreed = await page.DisplayAlertAsync(
+            loc["MsgSqlConsentRequiredTitle"],
+            TaskGraber.Domain.Legal.LegalTerms.GetSqlRiskConsentText(loc.IsEn),
+            loc["BtnIAgree"],
+            loc["BtnCancel"]);
+        if (!agreed) return false;
+
+        _settings.SetSqlRiskAcknowledged(true);
+        await _settingsRepo.SaveAsync(_settings);
+        return true;
+    }
+
     private async Task ExecuteSqlAsync()
     {
         _settings = await _settingsRepo.LoadAsync();
+        if (!await EnsureSqlRiskAcknowledgedAsync()) return;
         var profile = GetSelectedProfile();
         var activeTask = _getActiveTask();
 

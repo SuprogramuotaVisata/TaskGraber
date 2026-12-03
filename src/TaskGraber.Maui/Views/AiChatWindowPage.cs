@@ -380,11 +380,35 @@ public sealed class AiChatWindowPage : ContentPage
         });
     }
 
+    /// <summary>
+    /// Prieš siunčiant užduoties turinį išoriniam DI tiekėjui reikalingas aktyvus naudotojo sutikimas
+    /// (vietiniam Ollama — nereikia). Sutikimas išsaugomas su data ir keičiamas Nustatymuose.
+    /// </summary>
+    private async Task<bool> EnsureAiDataConsentAsync()
+    {
+        var settings = await _settingsRepo.LoadAsync();
+        if (!settings.RequiresAiDataConsent()) return true;
+
+        var loc = LocalizationManager.Instance;
+        var message = string.Format(
+            loc["MsgAiConsentRequired"],
+            settings.ActiveAiProvider,
+            TaskGraber.Domain.Legal.LegalTerms.GetAiDataConsentText(loc.IsEn));
+        bool agreed = await DisplayAlertAsync(loc["MsgAiConsentRequiredTitle"], message, loc["BtnIAgree"], loc["BtnCancel"]);
+        if (!agreed) return false;
+
+        settings.SetAiDataSharingConsent(true);
+        await _settingsRepo.SaveAsync(settings);
+        return true;
+    }
+
     private async Task SendPromptAsync()
     {
         if (_isSending) return;
         var prompt = (_promptEditor.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(prompt)) return;
+
+        if (!await EnsureAiDataConsentAsync()) return;
 
         _isSending = true;
         _sendBtn.IsEnabled = false;

@@ -25,6 +25,41 @@ public class AppSettingsRecord
     public GroupViewMode DefaultGroupViewMode { get; set; } = GroupViewMode.Cards;
     public bool TouchFriendlyMode { get; set; } = false;
 
+    // Licencija ir sutikimai (EULA v2026.11 + TaskGraber papildomi sutikimai)
+    public string AcceptedEulaVersion { get; set; } = string.Empty;
+    public DateTime? EulaAcceptedAtUtc { get; set; }
+    public bool AiDataSharingConsent { get; set; }
+    public DateTime? AiDataSharingConsentAtUtc { get; set; }
+    public bool SqlRiskAcknowledged { get; set; }
+    public DateTime? SqlRiskAcknowledgedAtUtc { get; set; }
+
+    public bool IsEulaAccepted() =>
+        string.Equals(AcceptedEulaVersion, Legal.LegalTerms.CurrentEulaVersion, StringComparison.Ordinal);
+
+    public void AcceptEula()
+    {
+        AcceptedEulaVersion = Legal.LegalTerms.CurrentEulaVersion;
+        EulaAcceptedAtUtc = DateTime.UtcNow;
+    }
+
+    public void SetAiDataSharingConsent(bool granted)
+    {
+        if (AiDataSharingConsent == granted) return;
+        AiDataSharingConsent = granted;
+        AiDataSharingConsentAtUtc = DateTime.UtcNow;
+    }
+
+    public void SetSqlRiskAcknowledged(bool acknowledged)
+    {
+        if (SqlRiskAcknowledged == acknowledged) return;
+        SqlRiskAcknowledged = acknowledged;
+        SqlRiskAcknowledgedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Ar siunčiant duomenis DI tiekėjui reikalingas sutikimas (vietiniam Ollama — ne).</summary>
+    public bool RequiresAiDataConsent() =>
+        ActiveAiProvider != AiProviderType.LocalOllama && !AiDataSharingConsent;
+
     public string MarkdownExportDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TaskGraber", "MarkdownExports");
 

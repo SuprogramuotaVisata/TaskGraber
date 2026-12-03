@@ -110,6 +110,18 @@ public sealed class MainShellPage : ContentPage
         ThemeManager.Instance.CurrentTheme = settings.Theme;
         LocalizationManager.Instance.CurrentLanguage = settings.Language;
 
+        // Privalomas EULA sutikimas pirmo paleidimo metu arba pasikeitus redakcijai (sv-licensing-and-portal §5)
+        if (!settings.IsEulaAccepted())
+        {
+            var consentPage = new LegalConsentPage(_settingsRepo, requireAcceptance: true);
+            await Navigation.PushModalAsync(consentPage);
+            if (!await consentPage.Completion)
+            {
+                Microsoft.Maui.Controls.Application.Current?.Quit();
+                return;
+            }
+        }
+
         await _taskView.InitializeAsync();
         ApplyThemeAndLanguage();
     }

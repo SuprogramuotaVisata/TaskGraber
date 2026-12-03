@@ -3,6 +3,7 @@ using TaskGraber.Controls;
 using TaskGraber.Domain.Entities;
 using TaskGraber.Domain.Enums;
 using TaskGraber.Domain.Interfaces;
+using TaskGraber.Domain.Legal;
 using TaskGraber.Domain.Localization;
 using TaskGraber.Services;
 
@@ -55,6 +56,11 @@ public sealed class SettingsView : ContentView
     private Entry _objectBoxDirEntry = null!;
     private Entry _mdExportDirEntry = null!;
     private Label _saveStatusLabel = null!;
+    private Label _eulaStatusLabel = null!;
+    private CheckBox _aiConsentCheck = null!;
+    private Label _aiConsentDateLabel = null!;
+    private CheckBox _sqlConsentCheck = null!;
+    private Label _sqlConsentDateLabel = null!;
     private ProgressBar _probeProgressBar = null!;
 
     private bool _suppressEvents;
@@ -397,16 +403,199 @@ public sealed class SettingsView : ContentView
         var secStorage = new CollapsibleSectionCard("SecSettingsStorage", storageStack, initiallyExpanded: false);
         secStorage.SetPeekText(_settings.ObjectBoxDbDirectory);
 
+        // 5. Licencija ir sutikimai (EULA v2026.11 + DI duomenų perdavimas + SQL rizika)
+        var secLegal = new CollapsibleSectionCard("SecSettingsLegal", BuildLegalSection(), initiallyExpanded: true);
+        secLegal.SetPeekText($"EULA v{LegalTerms.CurrentEulaVersion}");
+
+        // 6. Apie programą (SV Info standartas: Mark it / Got it / Voice it)
+        var secAbout = new CollapsibleSectionCard("SecSettingsAbout", BuildAboutSection(), initiallyExpanded: false);
+        secAbout.SetPeekText($"{ProductInfo.ProductName} v{AppInfo.Current.VersionString} • {ProductInfo.GetCopyright(loc.IsEn)}");
+
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(12, 10, 12, 22),
                 Spacing = 0,
-                Children = { topSaveBar, secUi, secAi, secSql, secStorage }
+                Children = { topSaveBar, secUi, secAi, secSql, secStorage, secLegal, secAbout }
             }
         };
     }
+
+    private View BuildLegalSection()
+    {
+        var loc = LocalizationManager.Instance;
+        var t = ThemeManager.Instance;
+
+        _eulaStatusLabel = new Label { FontSize = 12.5, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+        var viewEulaBtn = SvUiFactory.CreateActionButton(loc["BtnViewEula"]);
+        viewEulaBtn.Clicked += async (_, _) => await OpenEulaAsync();
+
+        var eulaRow = new Grid
+        {
+            ColumnSpacing = 10,
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star }, new ColumnDefinition { Width = GridLength.Auto } }
+        };
+        eulaRow.Add(Field(loc["LblEulaStatus"], _eulaStatusLabel), 0, 0);
+        eulaRow.Add(viewEulaBtn, 1, 0);
+
+        _aiConsentCheck = new CheckBox { Color = t.AccentCyan, VerticalOptions = LayoutOptions.Start };
+        _aiConsentDateLabel = new Label { FontSize = 11, TextColor = t.TextMuted };
+        var aiRow = BuildConsentRow(loc["LblAiDataConsent"], LegalTerms.GetAiDataConsentText(loc.IsEn), _aiConsentCheck, _aiConsentDateLabel);
+
+        _sqlConsentCheck = new CheckBox { Color = t.AccentCyan, VerticalOptions = LayoutOptions.Start };
+        _sqlConsentDateLabel = new Label { FontSize = 11, TextColor = t.TextMuted };
+        var sqlRow = BuildConsentRow(loc["LblSqlRiskConsent"], LegalTerms.GetSqlRiskConsentText(loc.IsEn), _sqlConsentCheck, _sqlConsentDateLabel);
+
+        return new VerticalStackLayout
+        {
+            Spacing = 12,
+            Children =
+            {
+                eulaRow,
+                new BoxView { HeightRequest = 1, Color = t.SubtleBorderColor },
+                aiRow,
+                sqlRow
+            }
+        };
+    }
+
+    private static View BuildConsentRow(string title, string text, CheckBox check, Label dateLabel)
+    {
+        var t = ThemeManager.Instance;
+        var body = new Label { Text = text, FontSize = 12, TextColor = t.TextSecondary, LineHeight = 1.2 };
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => check.IsChecked = !check.IsChecked;
+        body.GestureRecognizers.Add(tap);
+
+        var grid = new Grid
+        {
+            ColumnSpacing = 6,
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Star } }
+        };
+        grid.Add(check, 0, 0);
+        grid.Add(new VerticalStackLayout
+        {
+            Spacing = 3,
+            Children =
+            {
+                new Label { Text = title, FontSize = 12.5, FontAttributes = FontAttributes.Bold, TextColor = t.TextPrimary },
+                body,
+                dateLabel
+            }
+        }, 1, 0);
+        return grid;
+    }
+
+    private View BuildAboutSection()
+    {
+        var loc = LocalizationManager.Instance;
+        var t = ThemeManager.Instance;
+        bool en = loc.IsEn;
+
+        var version = $"{AppInfo.Current.VersionString} (build {AppInfo.Current.BuildString}) • Windows • .NET {Environment.Version.Major}";
+
+        var emailBtn = SvUiFactory.CreateActionButton($"✉ {LegalTerms.ContactEmail}");
+        emailBtn.Clicked += (_, _) => WindowsPlatformService.OpenFileOrUrlWithDefaultApp($"mailto:{LegalTerms.ContactEmail}");
+
+        var eulaBtn = SvUiFactory.CreateActionButton(loc["BtnViewEula"]);
+        eulaBtn.Clicked += async (_, _) => await OpenEulaAsync();
+
+        var privacyBtn = SvUiFactory.CreateActionButton(loc["BtnPrivacyPolicy"]);
+        privacyBtn.Clicked += (_, _) => WindowsPlatformService.OpenFileOrUrlWithDefaultApp(ProductInfo.PrivacyPolicyUrl);
+
+        var ossBtn = SvUiFactory.CreateActionButton(loc["BtnOpenSourceLicenses"]);
+        ossBtn.Clicked += async (_, _) =>
+        {
+            var lines = string.Join("\n", ProductInfo.OpenSourceComponents.Select(c => $"• {c.Component} — {c.License}"));
+            var page = Window?.Page;
+            if (page is not null)
+            {
+                await page.DisplayAlertAsync(loc["BtnOpenSourceLicenses"], $"{lines}\n\n{ProductInfo.GetCopyright(en)}", "OK");
+            }
+        };
+
+        return new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                new Label
+                {
+                    Text = $"{ProductInfo.ProductName} — {ProductInfo.GetSlogan(en)}",
+                    FontSize = 14,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = t.TextPrimary
+                },
+                new Label { Text = $"{loc["LblVersion"]}: {version}", FontSize = 12.5, TextColor = t.TextSecondary },
+                new Label { Text = $"{loc["LblAuthor"]}: {ProductInfo.Author}", FontSize = 12.5, TextColor = t.TextSecondary },
+                new Label { Text = ProductInfo.GetAiNote(en), FontSize = 12, TextColor = t.AccentViolet },
+                new FlexLayout
+                {
+                    Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
+                    Margin = new Thickness(0, 6, 0, 0),
+                    Children =
+                    {
+                        WithRightMargin(emailBtn),
+                        WithRightMargin(eulaBtn),
+                        WithRightMargin(privacyBtn),
+                        ossBtn
+                    }
+                },
+                new Label { Text = ProductInfo.GetCopyright(en), FontSize = 11, TextColor = t.TextMuted, Margin = new Thickness(0, 6, 0, 0) }
+            }
+        };
+    }
+
+    private static View WithRightMargin(View view)
+    {
+        view.Margin = new Thickness(0, 0, 8, 6);
+        return view;
+    }
+
+    private async Task OpenEulaAsync()
+    {
+        var page = new LegalConsentPage(_settingsRepo, requireAcceptance: false);
+        await page.InitializeAsync();
+        await Navigation.PushModalAsync(page);
+        if (await page.Completion)
+        {
+            var fresh = await _settingsRepo.LoadAsync();
+            _settings.AcceptedEulaVersion = fresh.AcceptedEulaVersion;
+            _settings.EulaAcceptedAtUtc = fresh.EulaAcceptedAtUtc;
+        }
+        RefreshLegalStatus();
+    }
+
+    private void RefreshLegalStatus()
+    {
+        var loc = LocalizationManager.Instance;
+        var t = ThemeManager.Instance;
+
+        if (_settings.IsEulaAccepted() && _settings.EulaAcceptedAtUtc is { } acceptedAt)
+        {
+            _eulaStatusLabel.Text = string.Format(loc["MsgEulaAccepted"], LegalTerms.CurrentEulaVersion, FormatLocal(acceptedAt));
+            _eulaStatusLabel.TextColor = t.AccentEmerald;
+        }
+        else
+        {
+            _eulaStatusLabel.Text = string.Format(loc["MsgEulaNotAccepted"], LegalTerms.CurrentEulaVersion);
+            _eulaStatusLabel.TextColor = t.AccentAmber;
+        }
+
+        _aiConsentDateLabel.Text = ConsentDateText(_settings.AiDataSharingConsent, _settings.AiDataSharingConsentAtUtc);
+        _sqlConsentDateLabel.Text = ConsentDateText(_settings.SqlRiskAcknowledged, _settings.SqlRiskAcknowledgedAtUtc);
+    }
+
+    private static string ConsentDateText(bool granted, DateTime? atUtc)
+    {
+        var loc = LocalizationManager.Instance;
+        return granted && atUtc is { } at
+            ? string.Format(loc["MsgConsentGivenAt"], FormatLocal(at))
+            : loc["MsgConsentNotGiven"];
+    }
+
+    private static string FormatLocal(DateTime utc) => utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
     private static View Field(string label, View input) => new VerticalStackLayout
     {
@@ -437,6 +626,10 @@ public sealed class SettingsView : ContentView
 
             _objectBoxDirEntry.Text = _settings.ObjectBoxDbDirectory;
             _mdExportDirEntry.Text = _settings.MarkdownExportDirectory;
+
+            _aiConsentCheck.IsChecked = _settings.AiDataSharingConsent;
+            _sqlConsentCheck.IsChecked = _settings.SqlRiskAcknowledged;
+            RefreshLegalStatus();
         }
         finally
         {
@@ -593,7 +786,12 @@ public sealed class SettingsView : ContentView
         _settings.ObjectBoxDbDirectory = (_objectBoxDirEntry.Text ?? string.Empty).Trim();
         _settings.MarkdownExportDirectory = (_mdExportDirEntry.Text ?? string.Empty).Trim();
 
+        // Sutikimų laikas fiksuojamas tik pasikeitus reikšmei (audito pėdsakas)
+        _settings.SetAiDataSharingConsent(_aiConsentCheck.IsChecked);
+        _settings.SetSqlRiskAcknowledged(_sqlConsentCheck.IsChecked);
+
         await _settingsRepo.SaveAsync(_settings);
+        RefreshLegalStatus();
         ThemeManager.Instance.CurrentTheme = _settings.Theme;
         LocalizationManager.Instance.CurrentLanguage = _settings.Language;
 
