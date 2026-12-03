@@ -44,6 +44,8 @@ public static class SvIcons
     public const string TaskList = "";
     public const string Permissions = "";
     public const string Mail = "";
+    public const string Accept = "";
+    public const string Dashboard = "";
     public const string Info = "";
 
     private static readonly Dictionary<string, string> EmojiToGlyph = new()
@@ -73,7 +75,9 @@ public static class SvIcons
         ["🚀"] = OpenExternal,
         ["✕"] = Close,
         ["⚖"] = Permissions,
-        ["✉"] = Mail
+        ["✉"] = Mail,
+        ["✓"] = Accept,
+        ["✔"] = Accept
     };
 
     /// <summary>

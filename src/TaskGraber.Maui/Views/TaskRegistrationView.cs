@@ -16,7 +16,7 @@ namespace TaskGraber.Views;
 /// - Integruota užduoties užpildymo ir būsenos progreso juosta + Diff pokyčių proporcijų juostos
 /// - Kompaktiška vienos eilutės buferio/failų įrankių juosta, taupanti vietą vykdymo eigai ir aprašymams
 /// </summary>
-public sealed class TaskRegistrationView : ContentView
+public sealed partial class TaskRegistrationView : ContentView
 {
     private readonly ITaskRepository _taskRepo;
     private readonly IBinaryAttachmentRepository _blobRepo;
@@ -57,6 +57,18 @@ public sealed class TaskRegistrationView : ContentView
 
     private VerticalStackLayout _filesListHost = null!;
     private VerticalStackLayout _attachmentsListHost = null!;
+
+    // TFS būsena, kontrolinis sąrašas ir sesijų žurnalas
+    private Label _readinessLabel = null!;
+    private Label _tfsSummaryLabel = null!;
+    private CollapsibleSectionCard _checklistSection = null!;
+    private VerticalStackLayout _workItemsHost = null!;
+    private VerticalStackLayout _journalHost = null!;
+    private Entry _workItemEntry = null!;
+    private SegmentedPillSlider _workKindPill = null!;
+    private Editor _journalEditor = null!;
+    private Picker _journalKindPicker = null!;
+    private bool _showAllJournal;
 
     private bool _suppressQuickPickerEvent;
 
@@ -140,11 +152,12 @@ public sealed class TaskRegistrationView : ContentView
         RefreshQuickSwitcherItems();
         RenderModifiedFilesList();
         RenderAttachmentsList();
+        RenderChecklistAndJournal();
         RefreshAllPeeksAndProgress();
     }
 
     // Po BuildLayout() šios sekcijos visada sukurtos (kompiliatorius tai patikrina)
-    [MemberNotNull(nameof(_filesSection), nameof(_attachmentsSection), nameof(_problemSection), nameof(_executionSection))]
+    [MemberNotNull(nameof(_filesSection), nameof(_attachmentsSection), nameof(_problemSection), nameof(_executionSection), nameof(_checklistSection))]
     private void BuildLayout()
     {
         var t = ThemeManager.Instance;
@@ -174,6 +187,13 @@ public sealed class TaskRegistrationView : ContentView
 
         var genMdBtn = SvUiFactory.CreateActionButton(loc["BtnGenerateMd"]);
         genMdBtn.Clicked += async (_, _) => await GenerateMarkdownAsync();
+
+        // Darbo eiga su Claude per buferį: kompaktiškas kontekstas + Task_<Nr> aplankas
+        var copyClaudeBtn = SvUiFactory.CreateActionButton(loc["BtnCopyClaudeContext"]);
+        copyClaudeBtn.Clicked += async (_, _) => await CopyClaudeContextAsync();
+
+        var folderBtn = SvUiFactory.CreateActionButton(loc["BtnTaskFolder"]);
+        folderBtn.Clicked += async (_, _) => await OpenTaskFolderAsync();
 
         // Destruktyvus veiksmas — tik piktograma su paaiškinimu, raudonas kontūras
         var deleteBtn = SvUiFactory.CreateActionButton("🗑", danger: true);
@@ -206,6 +226,14 @@ public sealed class TaskRegistrationView : ContentView
 
         _taskCompletionBar = new SegmentedProgressStrip(height: 4);
 
+        _readinessLabel = new Label
+        {
+            FontSize = 11,
+            TextColor = t.AccentAmber,
+            VerticalTextAlignment = TextAlignment.Center,
+            MaxLines = 1
+        };
+
         var statusAndProgressRow = new Grid
         {
             ColumnSpacing = 10,
@@ -213,10 +241,12 @@ public sealed class TaskRegistrationView : ContentView
             {
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto },
                 new ColumnDefinition { Width = new GridLength(160) }
             }
         };
         statusAndProgressRow.Add(_statusBannerLabel, 0, 0);
+        statusAndProgressRow.Add(_readinessLabel, 1, 0);
         statusAndProgressRow.Add(new HorizontalStackLayout
         {
             Spacing = 4,
@@ -225,8 +255,8 @@ public sealed class TaskRegistrationView : ContentView
                 new Label { Text = loc["LblCompletion"], FontSize = 11, TextColor = t.TextMuted, VerticalTextAlignment = TextAlignment.Center },
                 _completionPercentLabel
             }
-        }, 1, 0);
-        statusAndProgressRow.Add(_taskCompletionBar, 2, 0);
+        }, 2, 0);
+        statusAndProgressRow.Add(_taskCompletionBar, 3, 0);
 
         var actionToolbar = new Border
         {
@@ -261,7 +291,7 @@ public sealed class TaskRegistrationView : ContentView
                             new HorizontalStackLayout
                             {
                                 Spacing = 6,
-                                Children = { aiChatBtn, genMdBtn, deleteBtn }
+                                Children = { copyClaudeBtn, folderBtn, aiChatBtn, genMdBtn, deleteBtn }
                             }
                         }
                     },
@@ -279,9 +309,16 @@ public sealed class TaskRegistrationView : ContentView
             maxStep: Enum.GetValues<TaskLifecycleStatus>().Length - 1,
             initialStep: 0,
             labelResolver: step => LocalizationManager.Instance.LocalizeStatus((TaskLifecycleStatus)step));
-        _statusSlider.StepChanged += step =>
+        _statusSlider.StepChanged += async step =>
         {
-            _currentTask.Status = (TaskLifecycleStatus)step;
+            var previous = _currentTask.Status;
+            var next = (TaskLifecycleStatus)step;
+            if (next == TaskLifecycleStatus.Resolved && !await ConfirmResolveAsync())
+            {
+                _statusSlider.CurrentStep = (int)previous;
+                return;
+            }
+            _currentTask.Status = next;
             RefreshAllPeeksAndProgress();
         };
 
@@ -378,11 +415,39 @@ public sealed class TaskRegistrationView : ContentView
         addFileToolbar.Add(SvUiFactory.WrapFieldBorder(_manualFilePathEntry), 2, 0);
         addFileToolbar.Add(addManualFileBtn, 3, 0);
 
+        _tfsSummaryLabel = new Label
+        {
+            FontSize = 11.5,
+            TextColor = t.TextSecondary,
+            VerticalTextAlignment = TextAlignment.Center,
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation
+        };
+        var copyTfsBtn = SvUiFactory.CreateActionButton(loc["BtnCopyTfsList"]);
+        copyTfsBtn.Clicked += async (_, _) => await CopyTfsListAsync();
+        var markCheckedInBtn = SvUiFactory.CreateActionButton(loc["BtnMarkCheckedIn"]);
+        markCheckedInBtn.Clicked += async (_, _) => await MarkPendingFilesCheckedInAsync();
+
+        var tfsRow = new Grid
+        {
+            ColumnSpacing = 6,
+            Margin = new Thickness(0, 6, 0, 0),
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto }
+            }
+        };
+        tfsRow.Add(_tfsSummaryLabel, 0, 0);
+        tfsRow.Add(copyTfsBtn, 1, 0);
+        tfsRow.Add(markCheckedInBtn, 2, 0);
+
         _filesListHost = new VerticalStackLayout { Spacing = 5, Margin = new Thickness(0, 6, 0, 0) };
         var filesBody = new VerticalStackLayout
         {
             Spacing = 4,
-            Children = { addFileToolbar, _filesListHost }
+            Children = { addFileToolbar, tfsRow, _filesListHost }
         };
 
         _filesSection = new CollapsibleSectionCard(
@@ -508,6 +573,8 @@ public sealed class TaskRegistrationView : ContentView
             RefreshAllPeeksAndProgress();
         };
 
+        _checklistSection = BuildChecklistAndJournalSection();
+
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -519,6 +586,7 @@ public sealed class TaskRegistrationView : ContentView
                     actionToolbar,
                     _identitySection,
                     _problemSection,
+                    _checklistSection,
                     _filesSection,
                     _attachmentsSection,
                     _executionSection
@@ -564,6 +632,8 @@ public sealed class TaskRegistrationView : ContentView
             _completionPercentLabel.Text = $"{(int)Math.Round(ratio * 100)}%";
         }
 
+        UpdateReadinessIndicators();
+
         // Vykdymo eigos santykio juosta (Atlikti darbai vs Likę darbai)
         int fixedLines = CountLines(_fixedSummaryEditor?.Text);
         int remLines = CountLines(_remainingSummaryEditor?.Text);
@@ -594,10 +664,12 @@ public sealed class TaskRegistrationView : ContentView
             Priority = TaskPriority.Medium
         };
         _thumbnailCache.Clear();
+        _showAllJournal = false;
         PopulateFormFromModel(_currentTask);
         RefreshQuickSwitcherItems();
         RenderModifiedFilesList();
         RenderAttachmentsList();
+        RenderChecklistAndJournal();
         RefreshAllPeeksAndProgress();
         SetStatus($"#{suggestedNo}");
     }
@@ -616,10 +688,12 @@ public sealed class TaskRegistrationView : ContentView
             }
         }
 
+        _showAllJournal = false;
         PopulateFormFromModel(_currentTask);
         RefreshQuickSwitcherItems();
         RenderModifiedFilesList();
         RenderAttachmentsList();
+        RenderChecklistAndJournal();
         RefreshAllPeeksAndProgress();
         SetStatus($"✓ #{_currentTask.TaskNumber} — {_currentTask.ShortDescription}");
     }
@@ -772,6 +846,7 @@ public sealed class TaskRegistrationView : ContentView
         var loc = LocalizationManager.Instance;
 
         _filesSection.SetBadge($"{_currentTask.ModifiedFiles.Count}");
+        UpdateReadinessIndicators();
         int totalAdd = _currentTask.ModifiedFiles.Sum(f => f.AddedLines);
         int totalRem = _currentTask.ModifiedFiles.Sum(f => f.RemovedLines);
         if (totalAdd + totalRem > 0)
@@ -876,7 +951,7 @@ public sealed class TaskRegistrationView : ContentView
                     LineBreakMode = LineBreakMode.TailTruncation
                 }, 1, 0);
                 g.Add(pathBtn, 2, 0);
-                g.Add(new HorizontalStackLayout { Spacing = 5, VerticalOptions = LayoutOptions.Center, Children = { diffStrip, diffBtn, rmBtn } }, 3, 0);
+                g.Add(new HorizontalStackLayout { Spacing = 5, VerticalOptions = LayoutOptions.Center, Children = { BuildTfsChip(capturedMf), diffStrip, diffBtn, rmBtn } }, 3, 0);
 
                 _filesListHost.Children.Add(new Border
                 {
@@ -993,12 +1068,18 @@ public sealed class TaskRegistrationView : ContentView
                     });
                 }
 
-                tileStack.Children.Add(new HorizontalStackLayout
+                tileStack.Children.Add(new Grid
                 {
-                    Spacing = 5,
-                    HorizontalOptions = LayoutOptions.End,
-                    Children = { folderBtn, diffBtn, rmBtn }
+                    ColumnSpacing = 5,
+                    ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star }, new ColumnDefinition { Width = GridLength.Auto } },
+                    Children =
+                    {
+                        BuildTfsChip(capturedMf),
+                        new HorizontalStackLayout { Spacing = 5, Children = { folderBtn, diffBtn, rmBtn } }
+                    }
                 });
+                var tileActions = (Grid)tileStack.Children[^1];
+                Grid.SetColumn((BindableObject)tileActions.Children[1], 1);
 
                 wrap.Children.Add(new Border
                 {

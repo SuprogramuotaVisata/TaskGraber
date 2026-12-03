@@ -55,6 +55,7 @@ public sealed class SettingsView : ContentView
 
     private Entry _objectBoxDirEntry = null!;
     private Entry _mdExportDirEntry = null!;
+    private Entry _tasksRootEntry = null!;
     private Label _saveStatusLabel = null!;
     private Label _eulaStatusLabel = null!;
     private CheckBox _aiConsentCheck = null!;
@@ -393,6 +394,17 @@ public sealed class SettingsView : ContentView
         dbDirGrid.Add(SvUiFactory.WrapFieldBorder(_objectBoxDirEntry), 0, 0);
         dbDirGrid.Add(browseObjBtn, 1, 0);
 
+        _tasksRootEntry = SvUiFactory.CreateSingleLineEntry(loc["PhTasksRoot"], minWidth: 280);
+        var browseTasksBtn = SvUiFactory.CreateActionButton(loc["BtnBrowse"], minWidth: 96);
+        browseTasksBtn.Clicked += async (_, _) =>
+        {
+            var f = await WindowsPlatformService.PickFolderAsync();
+            if (!string.IsNullOrWhiteSpace(f)) _tasksRootEntry.Text = f;
+        };
+        var tasksRootGrid = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star }, new ColumnDefinition { Width = GridLength.Auto } } };
+        tasksRootGrid.Add(SvUiFactory.WrapFieldBorder(_tasksRootEntry), 0, 0);
+        tasksRootGrid.Add(browseTasksBtn, 1, 0);
+
         var mdDirGrid = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Star }, new ColumnDefinition { Width = GridLength.Auto } } };
         mdDirGrid.Add(SvUiFactory.WrapFieldBorder(_mdExportDirEntry), 0, 0);
         mdDirGrid.Add(browseMdBtn, 1, 0);
@@ -403,6 +415,7 @@ public sealed class SettingsView : ContentView
             Children =
             {
                 Field(loc["LblObjectBoxDir"], dbDirGrid),
+                Field(loc["LblTasksRoot"], tasksRootGrid),
                 Field(loc["LblMdExportDir"], mdDirGrid)
             }
         };
@@ -638,6 +651,7 @@ public sealed class SettingsView : ContentView
 
             _objectBoxDirEntry.Text = _settings.ObjectBoxDbDirectory;
             _mdExportDirEntry.Text = _settings.MarkdownExportDirectory;
+            _tasksRootEntry.Text = _settings.TasksRootDirectory;
 
             _aiConsentCheck.IsChecked = _settings.AiDataSharingConsent;
             _sqlConsentCheck.IsChecked = _settings.SqlRiskAcknowledged;
@@ -797,6 +811,7 @@ public sealed class SettingsView : ContentView
 
         _settings.ObjectBoxDbDirectory = (_objectBoxDirEntry.Text ?? string.Empty).Trim();
         _settings.MarkdownExportDirectory = (_mdExportDirEntry.Text ?? string.Empty).Trim();
+        _settings.TasksRootDirectory = (_tasksRootEntry.Text ?? string.Empty).Trim();
 
         // Sutikimų laikas fiksuojamas tik pasikeitus reikšmei (audito pėdsakas)
         _settings.SetAiDataSharingConsent(_aiConsentCheck.IsChecked);

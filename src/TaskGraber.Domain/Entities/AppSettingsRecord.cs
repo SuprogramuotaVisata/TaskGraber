@@ -63,6 +63,17 @@ public class AppSettingsRecord
     public string MarkdownExportDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TaskGraber", "MarkdownExports");
 
+    /// <summary>
+    /// Šakninis užduočių aplankas, kuriame skill-as kuria Task_&lt;Nr&gt; (Testai, Screen, Task_&lt;Nr&gt;.md).
+    /// Tuščia — naudojamas Dokumentai\TaskGraber\Tasks.
+    /// </summary>
+    public string TasksRootDirectory { get; set; } = string.Empty;
+
+    public string GetEffectiveTasksRoot() =>
+        string.IsNullOrWhiteSpace(TasksRootDirectory)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TaskGraber", "Tasks")
+            : TasksRootDirectory.Trim();
+
     public string ObjectBoxDbDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuprogramuotaVisata", "TaskGraber", "objectbox-db");
 

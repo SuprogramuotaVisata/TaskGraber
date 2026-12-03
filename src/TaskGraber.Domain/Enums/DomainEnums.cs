@@ -9,6 +9,31 @@ public enum TaskLifecycleStatus
     Archived = 4
 }
 
+/// <summary>
+/// Pakeisto failo kelias į TFS (TFVC): Pakeista → Paruošta įkėlimui → Įkelta (su changeset), arba Neįkelti.
+/// </summary>
+public enum TfsCheckInStatus
+{
+    Modified = 0,
+    ReadyForCheckIn = 1,
+    CheckedIn = 2,
+    Excluded = 3
+}
+
+public enum TaskWorkItemKind
+{
+    Todo = 0,
+    Test = 1
+}
+
+public enum TaskJournalKind
+{
+    Note = 0,
+    Solved = 1,
+    TestResult = 2,
+    Decision = 3
+}
+
 public enum TaskPriority
 {
     Low = 0,

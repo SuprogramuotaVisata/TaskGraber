@@ -114,9 +114,9 @@ public sealed class MarkdownTaskExporterService : IMarkdownTaskExporter
         else
         {
             sb.AppendLine(en
-                ? "| Project | File Name | File Path | Baseline | Changes (+/-) |"
-                : "| Projektas | Failo pavadinimas | Failo kelias | Bazinis šaltinis | Pokyčiai (+/-) |");
-            sb.AppendLine("| :--- | :--- | :--- | :--- | :--- |");
+                ? "| Project | File Name | File Path | Baseline | Changes (+/-) | TFS |"
+                : "| Projektas | Failo pavadinimas | Failo kelias | Bazinis šaltinis | Pokyčiai (+/-) | TFS |");
+            sb.AppendLine("| :--- | :--- | :--- | :--- | :--- | :--- |");
             foreach (var mf in task.ModifiedFiles)
             {
                 int added = mf.AddedLines;
@@ -127,7 +127,10 @@ public sealed class MarkdownTaskExporterService : IMarkdownTaskExporter
                     added = liveDiff.AddedCount;
                     removed = liveDiff.RemovedCount;
                 }
-                sb.AppendLine($"| `{mf.ProjectName}` | `{mf.FileName}` | `{mf.FilePath}` | {mf.BaselineSource} | `+{added} / -{removed}` |");
+                var tfs = mf.TfsStatus == TfsCheckInStatus.CheckedIn && !string.IsNullOrEmpty(mf.TfsChangeset)
+                    ? $"{mf.TfsStatus} C{mf.TfsChangeset}"
+                    : mf.TfsStatus.ToString();
+                sb.AppendLine($"| `{mf.ProjectName}` | `{mf.FileName}` | `{mf.FilePath}` | {mf.BaselineSource} | `+{added} / -{removed}` | {tfs} |");
             }
         }
         sb.AppendLine();
@@ -239,6 +242,30 @@ public sealed class MarkdownTaskExporterService : IMarkdownTaskExporter
         sb.AppendLine();
         sb.AppendLine(FormatChecklistBlock(task.RemainingWorkSummary, checkedItems: false, en ? "_No remaining open items._" : "_Likusių neišspręstų punktų nėra._"));
         sb.AppendLine();
+
+        if (task.WorkItems.Count > 0)
+        {
+            sb.AppendLine(en ? "### Checklist (work items & tests)" : "### Kontrolinis sąrašas (darbai ir testai)");
+            sb.AppendLine();
+            foreach (var w in task.WorkItems.OrderBy(w => w.IsDone))
+            {
+                var kind = w.Kind == TaskWorkItemKind.Test ? (en ? "**Test:** " : "**Testas:** ") : string.Empty;
+                sb.AppendLine($"- [{(w.IsDone ? "x" : " ")}] {kind}{w.Text}");
+            }
+            sb.AppendLine();
+        }
+
+        if (task.Journal.Count > 0)
+        {
+            sb.AppendLine(en ? "## 6. Session Journal" : "## 6. Sesijų žurnalas");
+            sb.AppendLine();
+            foreach (var j in task.Journal.OrderBy(j => j.CreatedAtUtc))
+            {
+                sb.AppendLine($"#### {j.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} • {j.Kind}");
+                sb.AppendLine(j.Text.Trim());
+                sb.AppendLine();
+            }
+        }
 
         var finalMarkdown = sb.ToString();
         await File.WriteAllTextAsync(mdFullPath, finalMarkdown, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct);

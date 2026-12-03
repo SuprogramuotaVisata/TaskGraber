@@ -10,11 +10,12 @@ namespace TaskGraber.Views;
 
 public enum MainNavigationTab
 {
-    TaskRegistration = 0,
-    HistorySearch = 1,
-    SqlRunner = 2,
-    ObjectBoxViewer = 3,
-    Settings = 4
+    Dashboard = 0,
+    TaskRegistration = 1,
+    HistorySearch = 2,
+    SqlRunner = 3,
+    ObjectBoxViewer = 4,
+    Settings = 5
 }
 
 /// <summary>
@@ -24,13 +25,14 @@ public enum MainNavigationTab
 public sealed class MainShellPage : ContentPage
 {
     private readonly ISettingsRepository _settingsRepo;
+    private readonly DashboardView _dashboardView;
     private readonly TaskRegistrationView _taskView;
     private readonly HistorySearchView _historyView;
     private readonly SqlQueryRunnerView _sqlView;
     private readonly ObjectBoxViewerView _dbView;
     private readonly SettingsView _settingsView;
 
-    private MainNavigationTab _activeTab = MainNavigationTab.TaskRegistration;
+    private MainNavigationTab _activeTab = MainNavigationTab.Dashboard;
 
     private Grid _rootGrid = null!;
     private Border _sidebarBorder = null!;
@@ -69,6 +71,12 @@ public sealed class MainShellPage : ContentPage
             aiClient,
             mdExporter,
             workspaceService);
+
+        _dashboardView = new DashboardView(taskRepo, async taskId =>
+        {
+            await _taskView.LoadTaskByIdAsync(taskId);
+            await SwitchTabAsync(MainNavigationTab.TaskRegistration);
+        });
 
         _historyView = new HistorySearchView(
             workspaceService,
@@ -123,6 +131,7 @@ public sealed class MainShellPage : ContentPage
         }
 
         await _taskView.InitializeAsync();
+        await _dashboardView.RefreshAsync();
         ApplyThemeAndLanguage();
     }
 
@@ -179,6 +188,7 @@ public sealed class MainShellPage : ContentPage
 
         var navGlyphs = new Dictionary<MainNavigationTab, string>
         {
+            [MainNavigationTab.Dashboard] = SvIcons.Dashboard,
             [MainNavigationTab.TaskRegistration] = SvIcons.TaskList,
             [MainNavigationTab.HistorySearch] = SvIcons.History,
             [MainNavigationTab.SqlRunner] = SvIcons.Code,
@@ -280,7 +290,7 @@ public sealed class MainShellPage : ContentPage
 
         _mainViewport = new ContentView
         {
-            Content = _taskView
+            Content = _dashboardView
         };
 
         _rootGrid = new Grid
@@ -335,6 +345,7 @@ public sealed class MainShellPage : ContentPage
         _activeTab = tab;
         _mainViewport.Content = tab switch
         {
+            MainNavigationTab.Dashboard => _dashboardView,
             MainNavigationTab.TaskRegistration => _taskView,
             MainNavigationTab.HistorySearch => _historyView,
             MainNavigationTab.SqlRunner => _sqlView,
@@ -347,6 +358,9 @@ public sealed class MainShellPage : ContentPage
 
         switch (tab)
         {
+            case MainNavigationTab.Dashboard:
+                await _dashboardView.RefreshAsync();
+                break;
             case MainNavigationTab.HistorySearch:
                 await _historyView.RefreshAsync();
                 break;
@@ -384,6 +398,7 @@ public sealed class MainShellPage : ContentPage
         _navSectionLabel.Text = loc["NavSectionWorkspace"].ToUpperInvariant();
         _navSectionLabel.TextColor = t.NavSectionLabel;
 
+        _navButtons[MainNavigationTab.Dashboard].Text = loc["NavDashboard"];
         _navButtons[MainNavigationTab.TaskRegistration].Text = loc["NavTasks"];
         _navButtons[MainNavigationTab.HistorySearch].Text = loc["NavHistory"];
         _navButtons[MainNavigationTab.SqlRunner].Text = loc["NavSqlRunner"];

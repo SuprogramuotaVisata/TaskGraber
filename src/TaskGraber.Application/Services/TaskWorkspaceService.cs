@@ -148,6 +148,7 @@ public sealed class TaskWorkspaceService
             if (!string.IsNullOrWhiteSpace(q))
             {
                 bool hit =
+                    MatchesQuickSearch(t, q) ||
                     t.TaskNumber.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                     t.ShortDescription.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                     t.ProblemOrGoalDescription.Contains(q, StringComparison.OrdinalIgnoreCase) ||
@@ -183,6 +184,30 @@ public sealed class TaskWorkspaceService
         }
 
         return (analytics, filtered);
+    }
+
+    /// <summary>
+    /// Greita paieška atmintyje (be DB užklausų ir be DI): numeris, aprašymai, žymos, failai, changeset,
+    /// kontrolinis sąrašas ir žurnalas. Keli žodžiai — visi turi rastis (AND).
+    /// </summary>
+    public static bool MatchesQuickSearch(TaskRecord t, string? query)
+    {
+        var terms = (query ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (terms.Length == 0) return true;
+
+        return terms.All(term =>
+        {
+            bool Has(string? s) => s?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+            var cs = term.TrimStart('C', 'c');
+            return Has(t.TaskNumber) || Has(t.ShortDescription) || Has(t.ProblemOrGoalDescription) ||
+                   Has(t.ExecutionContextAndFlow) || Has(t.FixedSummary) || Has(t.RemainingWorkSummary) ||
+                   t.Tags.Any(Has) ||
+                   t.ModifiedFiles.Any(f => Has(f.FilePath) || Has(f.ProjectName) ||
+                                            (cs.Length > 0 && string.Equals(f.TfsChangeset, cs, StringComparison.OrdinalIgnoreCase))) ||
+                   t.WorkItems.Any(w => Has(w.Text)) ||
+                   t.Journal.Any(j => Has(j.Text)) ||
+                   t.Attachments.Any(a => Has(a.FileName));
+        });
     }
 
     private static TaskAttachmentMetadata MapMetadata(BinaryAttachmentBlob blob) => new()
