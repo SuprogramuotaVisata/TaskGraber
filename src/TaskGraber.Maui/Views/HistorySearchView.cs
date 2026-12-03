@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using RoundRectangle = Microsoft.Maui.Controls.Shapes.RoundRectangle;
 using TaskGraber.Application.Services;
 using TaskGraber.Controls;
@@ -81,6 +82,8 @@ public sealed class HistorySearchView : ContentView
         _ = LoadAuditTimelineAsync();
     }
 
+    // Po BuildLayout() šios sekcijos visada sukurtos (kompiliatorius tai patikrina)
+    [MemberNotNull(nameof(_resultsSection))]
     private void BuildLayout()
     {
         var t = ThemeManager.Instance;

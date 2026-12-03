@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using RoundRectangle = Microsoft.Maui.Controls.Shapes.RoundRectangle;
 using TaskGraber.Controls;
 using TaskGraber.Domain.Enums;
@@ -75,6 +76,8 @@ public sealed class ObjectBoxViewerView : ContentView
         }
     }
 
+    // Po BuildLayout() šios sekcijos visada sukurtos (kompiliatorius tai patikrina)
+    [MemberNotNull(nameof(_recordsSection))]
     private void BuildLayout()
     {
         var t = ThemeManager.Instance;

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using RoundRectangle = Microsoft.Maui.Controls.Shapes.RoundRectangle;
 using TaskGraber.Application.Services;
 using TaskGraber.Controls;
@@ -142,6 +143,8 @@ public sealed class TaskRegistrationView : ContentView
         RefreshAllPeeksAndProgress();
     }
 
+    // Po BuildLayout() šios sekcijos visada sukurtos (kompiliatorius tai patikrina)
+    [MemberNotNull(nameof(_filesSection), nameof(_attachmentsSection), nameof(_problemSection), nameof(_executionSection))]
     private void BuildLayout()
     {
         var t = ThemeManager.Instance;
