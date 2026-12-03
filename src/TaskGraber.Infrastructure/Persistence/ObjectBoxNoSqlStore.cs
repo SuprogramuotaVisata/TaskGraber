@@ -107,7 +107,7 @@ public sealed class ObjectBoxNoSqlStore :
             Filename = DatabaseFilePath,
             Connection = ConnectionType.Direct
         };
-        _db = new LiteDatabase(connStr);
+        _db = new LiteDatabase(connStr, CreateMapper());
 
         _db.GetCollection<TaskRecord>(BoxTasks).EnsureIndex(x => x.TaskNumber, unique: true);
         _db.GetCollection<TaskRecord>(BoxTasks).EnsureIndex(x => x.UpdatedAtUtc);
@@ -116,6 +116,56 @@ public sealed class ObjectBoxNoSqlStore :
         _db.GetCollection<SqlTestExecutionRecord>(BoxSqlRuns).EnsureIndex(x => x.TaskId);
         _db.GetCollection<TaskHistoryEventRecord>(BoxHistory).EnsureIndex(x => x.TaskId);
         _db.GetCollection<TaskHistoryEventRecord>(BoxHistory).EnsureIndex(x => x.OccurredAtUtc);
+
+        RepairLegacyNullStrings(_db);
+    }
+
+    /// <summary>
+    /// Atskiras (ne globalus) žemėlapis: tuščios eilutės lieka tuščiomis (ne null), o tekstas neapkarpomas —
+    /// kitaip dingsta baziniai failų turinio tarpai / eilučių pabaigos ir sugenda diff.
+    /// </summary>
+    private static BsonMapper CreateMapper() => new()
+    {
+        EmptyStringToNull = false,
+        TrimWhitespace = false
+    };
+
+    private const string MetaCollection = "_meta";
+    private const string NullStringRepairKey = "null-string-repair-v1";
+
+    /// <summary>
+    /// Vienkartinis pataisymas senoms DB: null → "" visose privalomose eilutėse (žr. <see cref="NullStringSanitizer"/>).
+    /// </summary>
+    private static void RepairLegacyNullStrings(LiteDatabase db)
+    {
+        var meta = db.GetCollection(MetaCollection);
+        if (meta.FindById(NullStringRepairKey) is not null)
+        {
+            return;
+        }
+
+        RepairCollection<TaskRecord>(db, BoxTasks);
+        RepairCollection<BinaryAttachmentBlob>(db, BoxBinaryBlobs);
+        RepairCollection<AiChatMessageRecord>(db, BoxAiChats);
+        RepairCollection<SqlTestExecutionRecord>(db, BoxSqlRuns);
+        RepairCollection<TaskHistoryEventRecord>(db, BoxHistory);
+        RepairCollection<AppSettingsRecord>(db, BoxSettings);
+
+        meta.Upsert(new BsonDocument
+        {
+            ["_id"] = NullStringRepairKey,
+            ["appliedAtUtc"] = DateTime.UtcNow
+        });
+    }
+
+    private static void RepairCollection<T>(LiteDatabase db, string name)
+    {
+        var col = db.GetCollection<T>(name);
+        var changed = col.FindAll().Where(doc => NullStringSanitizer.Sanitize(doc)).ToList();
+        if (changed.Count > 0)
+        {
+            col.Update(changed);
+        }
     }
 
     private LiteDatabase GetDb() =>
