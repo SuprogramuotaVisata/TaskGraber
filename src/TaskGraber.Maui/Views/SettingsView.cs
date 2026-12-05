@@ -515,8 +515,8 @@ public sealed class SettingsView : ContentView
 
         var version = $"{AppInfo.Current.VersionString} (build {AppInfo.Current.BuildString}) • Windows • .NET {Environment.Version.Major}";
         var portableRoot = TaskGraber.Infrastructure.Persistence.PortableDataLocator.Detect();
-        var dataMode = portableRoot is not null
-            ? string.Format(loc["MsgDataModePortable"], portableRoot)
+        var dataMode = TaskGraber.Infrastructure.Persistence.PortableDataLocator.IsPortable
+            ? string.Format(loc["MsgDataModePortable"], Path.Combine(portableRoot, TaskGraber.Infrastructure.Persistence.PortableDataLocator.DatabaseFileName))
             : string.Format(loc["MsgDataModeInstalled"], _settings.ObjectBoxDbDirectory);
 
         var emailBtn = SvUiFactory.CreateActionButton($"✉ {LegalTerms.ContactEmail}");

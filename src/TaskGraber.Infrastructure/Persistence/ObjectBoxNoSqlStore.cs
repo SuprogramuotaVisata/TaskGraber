@@ -31,6 +31,9 @@ public sealed class ObjectBoxNoSqlStore :
     private readonly string _bootstrapSettingsPath;
     private readonly string? _portableDataRoot;
     private string _activeDbDirectory;
+    private readonly string _dbFileName = "data.mdb";
+    // Aiškiai nurodytas katalogas (testai) — nustatymų išsaugojimas niekada neperkelia DB ir nerašo bootstrap_path.txt
+    private readonly bool _pinnedDirectory;
     private LiteDatabase? _db;
 
     private static readonly JsonSerializerOptions PrettyJson = new()
@@ -40,28 +43,29 @@ public sealed class ObjectBoxNoSqlStore :
 
     /// <param name="customDbDirectory">Aiškiai nurodytas DB katalogas (testams).</param>
     /// <param name="portableDataRoot">
-    /// Portatyvaus režimo <c>data</c> aplankas šalia exe (<see cref="PortableDataLocator.Detect"/>). Jį nurodžius DB visada
-    /// saugoma <c>data\objectbox-db</c>, nustatymuose išsaugotas absoliutus kelias ignoruojamas (keičiasi disko raidė).
+    /// <c>Data</c> aplankas šalia exe (<see cref="PortableDataLocator.Detect"/>). Jį nurodžius DB visada
+    /// saugoma <c>Data\TaskGraber.mdb</c>, nustatymuose išsaugotas absoliutus kelias ignoruojamas (keičiasi disko raidė).
+    /// Pirmą kartą esama senoji DB (<c>objectbox-db\data.mdb</c>) nukopijuojama į naująją vietą.
     /// </param>
     public ObjectBoxNoSqlStore(string? customDbDirectory = null, string? portableDataRoot = null)
     {
         _portableDataRoot = string.IsNullOrWhiteSpace(portableDataRoot) ? null : Path.GetFullPath(portableDataRoot);
 
-        var baseLocalDir = _portableDataRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SuprogramuotaVisata",
-            "TaskGraber");
+        var baseLocalDir = _portableDataRoot ?? PortableDataLocator.LegacyLocalRoot;
         Directory.CreateDirectory(baseLocalDir);
 
         _bootstrapSettingsPath = Path.Combine(baseLocalDir, "bootstrap_path.txt");
 
         if (_portableDataRoot is not null)
         {
-            _activeDbDirectory = Path.Combine(_portableDataRoot, "objectbox-db");
+            _activeDbDirectory = _portableDataRoot;
+            _dbFileName = PortableDataLocator.DatabaseFileName;
+            MigrateLegacyDatabase(_portableDataRoot, DatabaseFilePath);
         }
         else if (!string.IsNullOrWhiteSpace(customDbDirectory))
         {
             _activeDbDirectory = customDbDirectory;
+            _pinnedDirectory = true;
         }
         else if (File.Exists(_bootstrapSettingsPath))
         {
@@ -80,7 +84,62 @@ public sealed class ObjectBoxNoSqlStore :
 
     public string DatabaseDirectory => _activeDbDirectory;
     public bool IsPortable => _portableDataRoot is not null;
-    public string DatabaseFilePath => Path.Combine(_activeDbDirectory, "data.mdb");
+    public string DatabaseFilePath => Path.Combine(_activeDbDirectory, _dbFileName);
+
+    /// <summary>
+    /// Jei <c>TaskGraber.mdb</c> dar nėra, nukopijuoja seniausiai naudotą DB į naują vietą (originalas paliekamas).
+    /// Paieškos tvarka: <c>Data\objectbox-db</c> (senas portatyvus), vartotojo nurodytas katalogas (bootstrap_path.txt),
+    /// <c>%LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber\objectbox-db</c>.
+    /// </summary>
+    private static void MigrateLegacyDatabase(string dataRoot, string targetFile)
+    {
+        if (File.Exists(targetFile))
+        {
+            return;
+        }
+
+        var candidates = new List<string> { Path.Combine(dataRoot, "objectbox-db", "data.mdb") };
+        var bootstrap = Path.Combine(PortableDataLocator.LegacyLocalRoot, "bootstrap_path.txt");
+        try
+        {
+            if (File.Exists(bootstrap))
+            {
+                var saved = File.ReadAllText(bootstrap).Trim();
+                if (!string.IsNullOrWhiteSpace(saved))
+                {
+                    candidates.Add(Path.Combine(saved, "data.mdb"));
+                }
+            }
+        }
+        catch (IOException)
+        {
+        }
+        candidates.Add(Path.Combine(PortableDataLocator.LegacyLocalRoot, "objectbox-db", "data.mdb"));
+
+        foreach (var source in candidates)
+        {
+            if (!File.Exists(source))
+            {
+                continue;
+            }
+
+            try
+            {
+                // Įrašome žurnalą (data-log.mdb) į pagrindinį failą, kad kopija būtų pilna
+                using (var legacy = new LiteDatabase(new ConnectionString { Filename = source, Connection = ConnectionType.Direct }, CreateMapper()))
+                {
+                    legacy.Checkpoint();
+                }
+                File.Copy(source, targetFile, overwrite: false);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LiteException)
+            {
+                // Užrakinta ar sugadinta — bandome kitą kandidatą; nepavykus sukuriama nauja DB
+                try { if (File.Exists(targetFile)) File.Delete(targetFile); } catch (IOException) { }
+            }
+        }
+    }
 
     private void EnsureDatabaseInitialized(string targetDir)
     {
@@ -88,7 +147,7 @@ public sealed class ObjectBoxNoSqlStore :
         _activeDbDirectory = targetDir;
 
         var modelMetaPath = Path.Combine(targetDir, "objectbox-model.json");
-        if (!File.Exists(modelMetaPath))
+        if (_portableDataRoot is null && !File.Exists(modelMetaPath))
         {
             var schemaDescriptor = new
             {
@@ -671,6 +730,10 @@ public sealed class ObjectBoxNoSqlStore :
             {
                 ApplyPortablePaths(settings);
             }
+            else if (_pinnedDirectory)
+            {
+                settings.ObjectBoxDbDirectory = _activeDbDirectory;
+            }
             else if (!string.IsNullOrWhiteSpace(settings.ObjectBoxDbDirectory) &&
                 !string.Equals(
                     Path.GetFullPath(settings.ObjectBoxDbDirectory),
@@ -944,7 +1007,7 @@ public sealed class ObjectBoxNoSqlStore :
 
     /// <summary>
     /// Portatyviame režime DB kelias visada lygus faktiniam (šalia exe), o Markdown eksporto katalogas perkeliamas
-    /// į <c>data\MarkdownExports</c>, jei išsaugotas kelias nepasiekiamas (pvz. pasikeitė USB disko raidė ar kitas kompiuteris).
+    /// į <c>Data\MarkdownExports</c>, jei išsaugotas kelias nepasiekiamas (pvz. pasikeitė USB disko raidė ar kitas kompiuteris).
     /// </summary>
     private void ApplyPortablePaths(AppSettingsRecord settings)
     {

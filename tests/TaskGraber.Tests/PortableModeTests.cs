@@ -1,3 +1,4 @@
+using LiteDB;
 using TaskGraber.Domain.Entities;
 using TaskGraber.Infrastructure.Persistence;
 
@@ -6,16 +7,16 @@ namespace TaskGraber.Tests;
 public class PortableModeTests
 {
     [Fact]
-    public void DetectIn_ReturnsDataFolder_OnlyWhenItExists()
+    public void ResolveIn_CreatesDataFolderNextToExe()
     {
         var exeDir = CreateTempDir();
         try
         {
-            Assert.Null(PortableDataLocator.DetectIn(exeDir));
-            Assert.Null(PortableDataLocator.DetectIn(null));
+            var expected = Path.Combine(exeDir, PortableDataLocator.PortableFolderName);
+            Assert.False(Directory.Exists(expected));
 
-            var data = Directory.CreateDirectory(Path.Combine(exeDir, PortableDataLocator.PortableFolderName)).FullName;
-            Assert.Equal(data, PortableDataLocator.DetectIn(exeDir));
+            Assert.Equal(expected, PortableDataLocator.ResolveIn(exeDir));
+            Assert.True(Directory.Exists(expected));
         }
         finally
         {
@@ -24,38 +25,65 @@ public class PortableModeTests
     }
 
     [Fact]
-    public async Task PortableStore_KeepsDatabaseNextToExe_AndIgnoresStaleAbsolutePaths()
+    public async Task PortableStore_KeepsTaskGraberMdbInDataFolder_AndIgnoresStaleAbsolutePaths()
     {
         var exeDir = CreateTempDir();
-        var dataRoot = Directory.CreateDirectory(Path.Combine(exeDir, PortableDataLocator.PortableFolderName)).FullName;
-        var expectedDb = Path.Combine(dataRoot, "objectbox-db");
+        var dataRoot = PortableDataLocator.ResolveIn(exeDir);
+        var expectedFile = Path.Combine(dataRoot, PortableDataLocator.DatabaseFileName);
         try
         {
             using (var store = new ObjectBoxNoSqlStore(portableDataRoot: dataRoot))
             {
                 Assert.True(store.IsPortable);
-                Assert.Equal(expectedDb, store.DatabaseDirectory);
+                Assert.Equal(dataRoot, store.DatabaseDirectory);
+                Assert.Equal(expectedFile, store.DatabaseFilePath);
 
                 var settings = await store.LoadAsync();
-                Assert.Equal(expectedDb, settings.ObjectBoxDbDirectory);
+                Assert.Equal(dataRoot, settings.ObjectBoxDbDirectory);
                 Assert.Equal(Path.Combine(dataRoot, "MarkdownExports"), settings.MarkdownExportDirectory);
 
                 // Kitame kompiuteryje / su kita disko raide išsaugoti keliai neturi perkelti DB
-                settings.ObjectBoxDbDirectory = @"Q:\Old\objectbox-db";
-                settings.MarkdownExportDirectory = @"Q:\Old\Exports";
                 await store.SaveAsync(new AppSettingsRecord
                 {
-                    ObjectBoxDbDirectory = settings.ObjectBoxDbDirectory,
-                    MarkdownExportDirectory = settings.MarkdownExportDirectory
+                    ObjectBoxDbDirectory = @"Q:\Old\objectbox-db",
+                    MarkdownExportDirectory = @"Q:\Old\Exports"
                 });
-                Assert.Equal(expectedDb, store.DatabaseDirectory);
+                Assert.Equal(dataRoot, store.DatabaseDirectory);
             }
 
             using var reopened = new ObjectBoxNoSqlStore(portableDataRoot: dataRoot);
             var loaded = await reopened.LoadAsync();
-            Assert.Equal(expectedDb, loaded.ObjectBoxDbDirectory);
+            Assert.Equal(dataRoot, loaded.ObjectBoxDbDirectory);
             Assert.Equal(Path.Combine(dataRoot, "MarkdownExports"), loaded.MarkdownExportDirectory);
-            Assert.True(File.Exists(Path.Combine(expectedDb, "data.mdb")));
+            Assert.True(File.Exists(expectedFile));
+            Assert.False(Directory.Exists(Path.Combine(dataRoot, "objectbox-db")));
+        }
+        finally
+        {
+            TryDelete(exeDir);
+        }
+    }
+
+    [Fact]
+    public async Task PortableStore_CopiesLegacyObjectboxDbOnFirstRun()
+    {
+        var exeDir = CreateTempDir();
+        var dataRoot = PortableDataLocator.ResolveIn(exeDir);
+        var legacyDir = Directory.CreateDirectory(Path.Combine(dataRoot, "objectbox-db")).FullName;
+        try
+        {
+            using (var legacy = new ObjectBoxNoSqlStore(legacyDir))
+            {
+                var s = await legacy.LoadAsync();
+                s.MicrosoftAccountEmail = "legacy@example.com";
+                await legacy.SaveAsync(s);
+            }
+
+            using var store = new ObjectBoxNoSqlStore(portableDataRoot: dataRoot);
+            var loaded = await store.LoadAsync();
+            Assert.Equal("legacy@example.com", loaded.MicrosoftAccountEmail);
+            Assert.True(File.Exists(Path.Combine(dataRoot, PortableDataLocator.DatabaseFileName)));
+            Assert.True(File.Exists(Path.Combine(legacyDir, "data.mdb"))); // originalas paliekamas
         }
         finally
         {
