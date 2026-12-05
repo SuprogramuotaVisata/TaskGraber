@@ -31,6 +31,14 @@ public sealed class AiChatWindowPage : ContentPage
     private List<AiChatMessageRecord> _messages = new();
     private bool _isSending;
 
+    // Vykdomos užklausos būsena: „ruošia atsakymą“ burbulas su laikmačiu ir stabdymu
+    private CancellationTokenSource? _sendCts;
+    private IDispatcherTimer? _thinkingTimer;
+    private DateTime _sendStartedUtc;
+    private Border? _thinkingBubble;
+    private Label? _thinkingLabel;
+    private Label? _thinkingHintLabel;
+
     public AiChatWindowPage(
         TaskRecord activeTask,
         ISettingsRepository settingsRepo,
@@ -181,7 +189,15 @@ public sealed class AiChatWindowPage : ContentPage
         promptSizeSlider.StepChanged += step => _promptEditor.HeightRequest = step == 1 ? 150 : 64;
 
         _sendBtn = SvUiFactory.CreateActionButton(loc["BtnSendPrompt"], primary: true, minWidth: 110);
-        _sendBtn.Clicked += async (_, _) => await SendPromptAsync();
+        _sendBtn.Clicked += async (_, _) =>
+        {
+            if (_isSending)
+            {
+                _sendCts?.Cancel();
+                return;
+            }
+            await SendPromptAsync();
+        };
 
         var inputCard = new Border
         {
@@ -268,6 +284,13 @@ public sealed class AiChatWindowPage : ContentPage
             _messages = (await _chatRepo.GetMessagesForTaskAsync(_activeTask.Id)).ToList();
         }
         RenderMessages();
+    }
+
+    protected override void OnDisappearing()
+    {
+        // Uždarius langą vykdoma užklausa (ir Claude CLI procesas) nutraukiama
+        _sendCts?.Cancel();
+        base.OnDisappearing();
     }
 
     private void RenderMessages()
@@ -374,6 +397,11 @@ public sealed class AiChatWindowPage : ContentPage
             _messagesStack.Children.Add(bubble);
         }
 
+        if (_isSending && _thinkingBubble is not null)
+        {
+            _messagesStack.Children.Add(_thinkingBubble);
+        }
+
         Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(70), async () =>
         {
             await _chatScrollView.ScrollToAsync(0, double.MaxValue, animated: true);
@@ -410,10 +438,12 @@ public sealed class AiChatWindowPage : ContentPage
 
         if (!await EnsureAiDataConsentAsync()) return;
 
+        var loc = LocalizationManager.Instance;
+        using var cts = new CancellationTokenSource();
+        _sendCts = cts;
         _isSending = true;
-        _sendBtn.IsEnabled = false;
-        _thinkingProgressBar.IsVisible = true;
-        _thinkingProgressBar.Progress = 0.45;
+        _promptEditor.IsEnabled = false;
+        BeginThinkingIndicator();
 
         try
         {
@@ -441,7 +471,15 @@ public sealed class AiChatWindowPage : ContentPage
                 settings,
                 _includeTaskContextSwitch.IsToggled ? _activeTask : null,
                 historyBeforeLast,
-                prompt);
+                prompt,
+                cts.Token);
+
+            var elapsed = FormatElapsed(DateTime.UtcNow - _sendStartedUtc);
+            if (cts.IsCancellationRequested)
+            {
+                _statusLabel.Text = loc["MsgAiCancelled"];
+                return;
+            }
 
             var agentMsg = new AiChatMessageRecord
             {
@@ -459,17 +497,122 @@ public sealed class AiChatWindowPage : ContentPage
                 agentMsg = await _chatRepo.AppendMessageAsync(agentMsg);
             }
             _messages.Add(agentMsg);
-            RenderMessages();
 
-            _statusLabel.Text = ok ? $"✓ {providerUsed}" : "⚠";
+            _statusLabel.Text = ok
+                ? string.Format(loc["MsgAiReplyIn"], providerUsed, elapsed)
+                : string.Format(loc["MsgAiFailedIn"], elapsed);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            _statusLabel.Text = loc["MsgAiCancelled"];
         }
         finally
         {
-            _thinkingProgressBar.IsVisible = false;
+            _sendCts = null;
             _isSending = false;
-            _sendBtn.IsEnabled = true;
+            EndThinkingIndicator();
+            _promptEditor.IsEnabled = true;
+            RenderMessages();
         }
     }
+
+    /// <summary>
+    /// Rodo, kad užklausa vykdoma: animuotas „ruošia atsakymą“ burbulas su laikmačiu pokalbio apačioje,
+    /// laikas būsenos eilutėje, judanti juosta antraštėje ir „Stabdyti“ mygtukas vietoje „Siųsti“.
+    /// </summary>
+    private void BeginThinkingIndicator()
+    {
+        var t = ThemeManager.Instance;
+        var loc = LocalizationManager.Instance;
+        _sendStartedUtc = DateTime.UtcNow;
+
+        _thinkingLabel = new Label
+        {
+            Text = loc["MsgAiThinking"],
+            FontSize = 13,
+            TextColor = t.AgentBubbleText,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        _thinkingHintLabel = new Label
+        {
+            Text = loc["MsgAiThinkingSlow"],
+            FontSize = 11,
+            TextColor = t.TextMuted,
+            IsVisible = false,
+            LineBreakMode = LineBreakMode.WordWrap
+        };
+        _thinkingBubble = new Border
+        {
+            BackgroundColor = t.AgentBubbleBackground,
+            Stroke = t.AgentBubbleBorder,
+            StrokeThickness = 1.2,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(11, 11, 3, 11) },
+            Padding = new Thickness(11, 8),
+            HorizontalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 0, 50, 0),
+            Content = new VerticalStackLayout
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 8,
+                        Children =
+                        {
+                            new ActivityIndicator { IsRunning = true, Color = t.AccentViolet, WidthRequest = 18, HeightRequest = 18, VerticalOptions = LayoutOptions.Center },
+                            _thinkingLabel
+                        }
+                    },
+                    _thinkingHintLabel
+                }
+            }
+        };
+
+        _sendBtn.Text = loc["BtnStopPrompt"];
+        _thinkingProgressBar.Progress = 0;
+        _thinkingProgressBar.IsVisible = true;
+        UpdateThinkingIndicator();
+
+        _thinkingTimer = Dispatcher.CreateTimer();
+        _thinkingTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _thinkingTimer.Tick += (_, _) => UpdateThinkingIndicator();
+        _thinkingTimer.Start();
+    }
+
+    private void UpdateThinkingIndicator()
+    {
+        var loc = LocalizationManager.Instance;
+        var elapsed = DateTime.UtcNow - _sendStartedUtc;
+        var dots = new string('.', 1 + (int)(elapsed.TotalMilliseconds / 500) % 3);
+        var time = FormatElapsed(elapsed);
+
+        if (_thinkingLabel is not null)
+        {
+            _thinkingLabel.Text = $"{loc["MsgAiThinking"]}{dots}  {time}";
+        }
+        if (_thinkingHintLabel is not null)
+        {
+            _thinkingHintLabel.IsVisible = elapsed.TotalSeconds >= 20;
+        }
+        _statusLabel.Text = string.Format(loc["MsgAiWaiting"], time);
+        // Juosta juda nuolat, kad būtų matyti, jog programa neužstrigo
+        _thinkingProgressBar.Progress = (elapsed.TotalSeconds % 3) / 3;
+    }
+
+    private void EndThinkingIndicator()
+    {
+        _thinkingTimer?.Stop();
+        _thinkingTimer = null;
+        _thinkingBubble = null;
+        _thinkingLabel = null;
+        _thinkingHintLabel = null;
+        _thinkingProgressBar.IsVisible = false;
+        _sendBtn.Text = LocalizationManager.Instance["BtnSendPrompt"];
+    }
+
+    private static string FormatElapsed(TimeSpan elapsed) =>
+        elapsed.TotalMinutes >= 1 ? $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}" : $"{(int)elapsed.TotalSeconds} s";
 
     public static void OpenInDedicatedWindow(
         TaskRecord task,

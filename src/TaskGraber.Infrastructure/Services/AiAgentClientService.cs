@@ -531,10 +531,12 @@ public sealed class AiAgentClientService : IAiAgentClientService
             }
             return (false, string.Empty, detail);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             TryKill(started);
-            return (false, string.Empty, $"'{cliCommand}' neatsakė per 120 s.");
+            return (false, string.Empty, ct.IsCancellationRequested
+                ? "Užklausa sustabdyta."
+                : $"'{cliCommand}' neatsakė per 120 s.");
         }
         catch (Exception ex)
         {
