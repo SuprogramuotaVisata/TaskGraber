@@ -40,17 +40,11 @@ Galutinis savarankiškas vykdomasis failas sugeneruojamas adresu:
 
 ## Versijos išleidimas (GitHub Releases)
 
-Vienintelis versijos šaltinis — `src/TaskGraber.Maui/TaskGraber.csproj` (`ApplicationDisplayVersion`, `ApplicationVersion`).
+Versija keliama **automatiškai**: kiekvienas PR sujungimas ar push į `main` (išskyrus vien `.md` / `docs/` pakeitimus) paleidžia `.github/workflows/release.yml`, kuris pakelia PATCH versiją `src/TaskGraber.Maui/TaskGraber.csproj` faile, paleidžia testus, surenka `TaskGraber.exe`, įrašo versijos commit ir žymą `vX.Y.Z` bei sukuria GitHub Release su ZIP ir `.sha256`.
 
-1. Pakelkite `ApplicationDisplayVersion` (pvz. `1.1.0`) ir `ApplicationVersion` (build numeris +1), padarykite commit.
-2. Sukurkite ir išsiųskite žymą:
-   ```powershell
-   git tag v1.1.0
-   git push origin main v1.1.0
-   ```
-3. GitHub Actions (`.github/workflows/release.yml`) patikrina, ar žyma sutampa su csproj versija, paleidžia testus, surenka vieną savarankišką `TaskGraber.exe` ir sukuria Release su `TaskGraber-1.1.0-win-x64.zip` bei `.sha256`.
+Žymų ranka kurti nereikia. MINOR / MAJOR leidimas — **Actions → Release → Run workflow → bump**. Leidimą praleisti — `[skip release]` commit žinutėje.
 
-Rankinis surinkimas be Release: **Actions → Release → Run workflow** (ZIP lieka kaip artefaktas 14 dienų).
+Visas darbo per git procesas: **[docs/RELEASING.md](docs/RELEASING.md)**.
 
 ## Naudojimas be diegimo (pvz. darbo kompiuteryje)
 
