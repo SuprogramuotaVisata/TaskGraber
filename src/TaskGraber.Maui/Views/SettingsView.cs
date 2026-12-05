@@ -54,6 +54,8 @@ public sealed class SettingsView : ContentView
     private Label _sqlStatusLabel = null!;
 
     private Entry _objectBoxDirEntry = null!;
+    private CollapsibleSectionCard _secAi = null!;
+    private CollapsibleSectionCard _secStorage = null!;
     private Entry _mdExportDirEntry = null!;
     private Entry _tasksRootEntry = null!;
     private Label _saveStatusLabel = null!;
@@ -275,7 +277,7 @@ public sealed class SettingsView : ContentView
         UpdateAuthFieldStates(_settings.ActiveAiAuthMode);
 
         var secAi = new CollapsibleSectionCard("SecSettingsAi", aiGrid, initiallyExpanded: true);
-        secAi.SetPeekText($"{_settings.ActiveAiProvider} • {_settings.ClaudeModel}");
+        _secAi = secAi;
 
         // 3. Duomenų bazių ryšiai
         var sqlNames = loc.GetLocalizedSqlProviders();
@@ -421,7 +423,8 @@ public sealed class SettingsView : ContentView
         };
 
         var secStorage = new CollapsibleSectionCard("SecSettingsStorage", storageStack, initiallyExpanded: false);
-        secStorage.SetPeekText(_settings.ObjectBoxDbDirectory);
+        _secStorage = secStorage;
+        RefreshSectionPeekTexts();
 
         // 5. Licencija ir sutikimai (EULA v2026.11 + DI duomenų perdavimas + SQL rizika)
         var secLegal = new CollapsibleSectionCard("SecSettingsLegal", BuildLegalSection(), initiallyExpanded: true);
@@ -628,6 +631,15 @@ public sealed class SettingsView : ContentView
         Children = { SvUiFactory.CreateFieldLabel(label), input }
     };
 
+    /// <summary>
+    /// Suskleistų skilčių santraukos imamos iš įkeltų nustatymų (ne iš numatytųjų, su kuriais kuriamas maketas).
+    /// </summary>
+    private void RefreshSectionPeekTexts()
+    {
+        _secAi?.SetPeekText($"{_settings.ActiveAiProvider} • {_settings.ClaudeModel}");
+        _secStorage?.SetPeekText(_settings.ObjectBoxDbDirectory);
+    }
+
     private void PopulateControlsFromSettings()
     {
         _suppressEvents = true;
@@ -656,6 +668,7 @@ public sealed class SettingsView : ContentView
             _aiConsentCheck.IsChecked = _settings.AiDataSharingConsent;
             _sqlConsentCheck.IsChecked = _settings.SqlRiskAcknowledged;
             RefreshLegalStatus();
+            RefreshSectionPeekTexts();
         }
         finally
         {
