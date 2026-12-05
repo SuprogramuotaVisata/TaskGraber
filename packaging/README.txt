@@ -11,17 +11,20 @@ PALEIDIMAS
 3. Paleiskite TaskGraber.exe
 
 DUOMENŲ SAUGOJIMAS
-• Įprastas režimas: duomenys saugomi vartotojo profilyje
-  %LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber\objectbox-db
-• Portatyvus režimas: sukurkite aplanką „data“ šalia TaskGraber.exe:
+Pirmą kartą paleidus, šalia TaskGraber.exe automatiškai sukuriamas aplankas „Data“:
       TaskGraber\
         TaskGraber.exe
-        data\
-  Tada duomenų bazė ir Markdown eksportai saugomi data\ aplanke — programą su duomenimis galima nešiotis
-  USB atmintuke ar kopijuoti tarp kompiuterių. Disko raidės pasikeitimas netrukdo.
+        Data\
+          TaskGraber.mdb        (duomenų bazė)
+          MarkdownExports\
+Programą su duomenimis galima nešiotis USB atmintuke ar kopijuoti tarp kompiuterių. Disko raidės pasikeitimas
+netrukdo. Jei šalia exe rašyti negalima (pvz. Program Files), naudojama
+  %LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber\Data
+Senesnių versijų duomenų bazė (%LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber\objectbox-db) pirmą kartą
+nukopijuojama į Data\TaskGraber.mdb automatiškai; originalas paliekamas.
 
 ATNAUJINIMAS
-Pakeiskite TaskGraber.exe nauja versija. Aplanko „data“ (ar profilio duomenų) neliesti.
+Pakeiskite TaskGraber.exe nauja versija. Aplanko „Data“ neliesti.
 
 PATIKRA
 Šalia ZIP Release puslapyje yra .sha256 failas. PowerShell:

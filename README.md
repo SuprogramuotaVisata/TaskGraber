@@ -56,4 +56,4 @@ Rankinis surinkimas be Release: **Actions → Release → Run workflow** (ZIP li
 
 1. Atsisiųskite ZIP iš Releases ir išarchyvuokite, pvz. į `%LOCALAPPDATA%\Programs\TaskGraber\` (administratoriaus teisių nereikia).
 2. Jei SmartScreen rodo „Nežinomas leidėjas“ — „Daugiau informacijos → Vis tiek paleisti“, arba `Unblock-File .\TaskGraber.exe`.
-3. **Portatyvus režimas:** sukūrus aplanką `data` šalia `TaskGraber.exe`, duomenų bazė ir Markdown eksportai saugomi jame (tinka USB atmintukui, disko raidės pasikeitimas netrukdo). Be `data` aplanko duomenys saugomi `%LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber`. Aktyvus režimas matomas **Nustatymai → Apie programą**.
+3. **Duomenys šalia exe:** paleidus automatiškai sukuriamas aplankas `Data` šalia `TaskGraber.exe`, jame — duomenų bazė `TaskGraber.mdb` ir Markdown eksportai (tinka USB atmintukui, disko raidės pasikeitimas netrukdo). Jei šalia exe rašyti negalima, naudojamas `%LOCALAPPDATA%\SuprogramuotaVisata\TaskGraber\Data`. Senesnių versijų `objectbox-db\data.mdb` pirmą kartą nukopijuojama automatiškai. Aktyvi vieta matoma **Nustatymai → Apie programą**.

@@ -3,7 +3,10 @@ $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $OutDir = Join-Path $ProjectRoot "dist\SingleFile"
 $StageDir = Join-Path $ProjectRoot "dist\MauiPublishStage"
 
-if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
+# Data aplankas (TaskGraber.mdb, Markdown eksportai) laikomas šalia exe — jo netriname
+if (Test-Path $OutDir) {
+    Get-ChildItem -Force $OutDir | Where-Object { $_.Name -ne "Data" } | Remove-Item -Recurse -Force
+}
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 
 Write-Host "=== 1/2: Vykdomi xUnit DDD testai ===" -ForegroundColor Cyan
