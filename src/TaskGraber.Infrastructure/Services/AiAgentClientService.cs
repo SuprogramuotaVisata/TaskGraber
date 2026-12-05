@@ -75,15 +75,18 @@ public sealed class AiAgentClientService : IAiAgentClientService
 
             if (detected.Any(a => a.StartsWith("claude", StringComparison.OrdinalIgnoreCase)))
             {
+                // Tikrai pabandome CLI, o ne vien patikriname, ar jis įdiegtas
+                var cliCmd = string.IsNullOrWhiteSpace(settings.InstalledCliCommand) ? "claude" : settings.InstalledCliCommand.Trim();
+                var probe = await TryInvokeInstalledCliAgentAsync(cliCmd, "You are a diagnostic assistant.", new[] { ("user", "Reply with OK.") }, ct);
+                if (!probe.ok)
+                {
+                    return (false, DescribeCliFailure(probe.error, settings.Language == AppLanguage.EN), detected);
+                }
+
                 var msNote = string.IsNullOrWhiteSpace(settings.MicrosoftAccountEmail)
                     ? "be nurodyto Microsoft el. pašto"
                     : $"Microsoft paskyra: {settings.MicrosoftAccountEmail}";
-                return (true, $"Aptiktas instaliuotas Claude DI agentas ({msNote}) — pasiruošęs pokalbiams.", detected);
-            }
-
-            if (!string.IsNullOrWhiteSpace(settings.MicrosoftAccountEmail))
-            {
-                return (true, $"Claude Microsoft SSO paskyra nurodyta ({settings.MicrosoftAccountEmail}). Pokalbiams galite naudoti įdiegtą Claude CLI arba įvesti Claude API raktą tiesioginiam REST ryšiui.", detected);
+                return (true, $"Claude CLI agentas atsako ({msNote}) — pasiruošęs pokalbiams.", detected);
             }
         }
 
@@ -133,10 +136,7 @@ public sealed class AiAgentClientService : IAiAgentClientService
                     return (true, cliReply.output, badge, settings.ClaudeModel);
                 }
 
-                var helpMsg = settings.Language == AppLanguage.EN
-                    ? $"Claude (Microsoft account: {(string.IsNullOrWhiteSpace(settings.MicrosoftAccountEmail) ? "not set" : settings.MicrosoftAccountEmail)}): Neither an active local 'claude' CLI session nor an Anthropic API Key was found. Sign in via 'Sign In with Microsoft Email (Claude SSO)' + Claude CLI, or enter an API key in Settings."
-                    : $"Claude (Microsoft paskyra: {(string.IsNullOrWhiteSpace(settings.MicrosoftAccountEmail) ? "nenurodyta" : settings.MicrosoftAccountEmail)}): Nerasta aktyvi vietinė 'claude' CLI agento sesija arba Anthropic API raktas. Prisijunkite per Microsoft SSO / įdiekite Claude CLI agentą arba įveskite API raktą Settings lange.";
-                return (false, helpMsg, "Claude", settings.ClaudeModel);
+                return (false, DescribeCliFailure(cliReply.error, settings.Language == AppLanguage.EN), "Claude", settings.ClaudeModel);
             }
 
             case AiProviderType.GoogleGemini:
@@ -451,12 +451,13 @@ public sealed class AiAgentClientService : IAiAgentClientService
         }
     }
 
-    private static async Task<(bool ok, string output)> TryInvokeInstalledCliAgentAsync(
+    private static async Task<(bool ok, string output, string error)> TryInvokeInstalledCliAgentAsync(
         string cliCommand,
         string systemPrompt,
         IReadOnlyList<(string role, string content)> turns,
         CancellationToken ct)
     {
+        Process? started = null;
         try
         {
             var sb = new StringBuilder();
@@ -483,31 +484,92 @@ public sealed class AiAgentClientService : IAiAgentClientService
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    StandardOutputEncoding = Encoding.UTF8
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
+                    StandardInputEncoding = new UTF8Encoding(false)
                 }
             };
 
+            // Jei TaskGraber paleistas iš kitos Claude Code sesijos, paveldėti CLAUDE* kintamieji
+            // sutrikdo atskiro CLI autentifikaciją — šaliname juos.
+            foreach (var key in proc.StartInfo.Environment.Keys.ToList())
+            {
+                if (key.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase))
+                {
+                    proc.StartInfo.Environment.Remove(key);
+                }
+            }
+
             proc.Start();
+            started = proc;
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(120));
+
+            // stdout ir stderr skaitome lygiagrečiai, kad pilnas buferis neužblokuotų proceso
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+
             await proc.StandardInput.WriteAsync(combinedPrompt);
             proc.StandardInput.Close();
 
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(45));
-
-            var stdout = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
             await proc.WaitForExitAsync(timeoutCts.Token);
 
             if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
             {
-                return (true, stdout.Trim());
+                return (true, stdout.Trim(), string.Empty);
             }
 
-            return (false, string.Empty);
+            var detail = string.Join(" ", new[] { stdout, stderr }
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim()));
+            if (string.IsNullOrWhiteSpace(detail))
+            {
+                detail = $"'{cliCommand}' baigėsi su kodu {proc.ExitCode}.";
+            }
+            return (false, string.Empty, detail);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            TryKill(started);
+            return (false, string.Empty, $"'{cliCommand}' neatsakė per 120 s.");
+        }
+        catch (Exception ex)
+        {
+            TryKill(started);
+            return (false, string.Empty, $"Nepavyko paleisti '{cliCommand}': {ex.Message}");
+        }
+    }
+
+    private static void TryKill(Process? proc)
+    {
+        try
+        {
+            if (proc is not null && !proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
         }
         catch
         {
-            return (false, string.Empty);
         }
+    }
+
+    private static string DescribeCliFailure(string error, bool isEn)
+    {
+        if (error.Contains("401", StringComparison.Ordinal)
+            || error.Contains("authenticate", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Not logged in", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("/login", StringComparison.OrdinalIgnoreCase))
+        {
+            return isEn
+                ? $"Claude CLI sign-in has expired. Open a terminal and run 'claude auth login' (or 'claude' → /login), then try again. CLI said: {error}"
+                : $"Claude CLI prisijungimas nebegalioja. Terminale paleiskite 'claude auth login' (arba 'claude' → /login) ir bandykite dar kartą. CLI atsakymas: {error}";
+        }
+
+        return isEn ? $"Claude CLI error: {error}" : $"Claude CLI klaida: {error}";
     }
 
     private static async Task<IReadOnlyList<string>> DetectInstalledCliAgentsAsync(CancellationToken ct)
