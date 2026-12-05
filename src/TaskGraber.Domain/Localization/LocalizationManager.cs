@@ -171,6 +171,13 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         ["RoleUserBadge"] = ("👤 AŠ", "👤 ME"),
         ["RoleAgentBadge"] = ("🤖 DI ASISTENTAS", "🤖 AI ASSISTANT"),
         ["MsgChatEmpty"] = ("Pradėkite pokalbį su DI asistentu. Susirašinėjimo istorija išsaugoma automatiškai.", "Start chatting with the AI assistant. Conversation history is saved automatically."),
+        ["BtnStopPrompt"] = ("■ Stabdyti", "■ Stop"),
+        ["MsgAiThinking"] = ("Ruošia atsakymą", "Preparing a reply"),
+        ["MsgAiWaiting"] = ("⏳ Laukiama atsakymo • {0}", "⏳ Waiting for reply • {0}"),
+        ["MsgAiThinkingSlow"] = ("Ilgesnės užklausos per Claude CLI gali užtrukti iki 2 min. Galite stabdyti.", "Longer requests via Claude CLI can take up to 2 min. You can stop it."),
+        ["MsgAiCancelled"] = ("⏹ Užklausa sustabdyta", "⏹ Request stopped"),
+        ["MsgAiReplyIn"] = ("✓ {0} • {1}", "✓ {0} • {1}"),
+        ["MsgAiFailedIn"] = ("⚠ Klaida • {0}", "⚠ Error • {0}"),
 
         // SQL vykdymo langas
         ["SqlPageTitle"] = ("SQL užklausų testavimas", "SQL Query Runner"),
