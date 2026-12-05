@@ -13,8 +13,8 @@
 		<!-- Display name -->
 		<ApplicationTitle>TaskGraber — Suprogramuota Visata</ApplicationTitle>
 		<ApplicationId>com.suprogramuotavisata.taskgraber</ApplicationId>
-		<ApplicationDisplayVersion>1.1.4</ApplicationDisplayVersion>
-		<ApplicationVersion>5</ApplicationVersion>
+		<ApplicationDisplayVersion>1.1.5</ApplicationDisplayVersion>
+		<ApplicationVersion>6</ApplicationVersion>
 		<Authors>Suprogramuota Visata</Authors>
 		<Product>TaskGraber — Užduočių Registravimo, Kontrolės ir Istorijos Sistema</Product>
 
